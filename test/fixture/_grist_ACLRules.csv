@@ -1,0 +1,14 @@
+id,resource,permissions,principals,aclFormula,aclColumn,aclFormulaParsed,permissionsText,rulePos,userAttributes,memo
+1,2,0,,True,0,"[""Const"", true]",+R,1,,
+3,1,0,,user.Access == EDITOR,0,"[""Eq"", [""Attr"", [""Name"", ""user""], ""Access""], [""Name"", ""EDITOR""]]",+CRUD-S,3,,
+6,5,0,,user.Access == OWNER,0,"[""Eq"", [""Attr"", [""Name"", ""user""], ""Access""], [""Name"", ""OWNER""]]",+CRUD,0.777777777777778,,
+7,5,0,,,0,,+R-CUD,0.888888888888889,,
+8,6,0,,user.Access == OWNER,0,"[""Eq"", [""Attr"", [""Name"", ""user""], ""Access""], [""Name"", ""OWNER""]]",+CRUD,0.925925925925926,,
+9,6,0,,,0,,-CRUD,0.962962962962963,,
+10,7,0,,user.Access == OWNER,0,"[""Eq"", [""Attr"", [""Name"", ""user""], ""Access""], [""Name"", ""OWNER""]]",+CRUD,0.975308641975309,,
+11,7,0,,,0,,-CRUD,0.987654320987654,,
+12,6,0,,newRec.Allow_One_ <= 1 and not (newRec.Item and newRec.Remaining_ < 0),0,"[""And"", [""LtE"", [""Attr"", [""Name"", ""newRec""], ""Allow_One_""], [""Const"", 1]], [""Not"", [""And"", [""Attr"", [""Name"", ""newRec""], ""Item""], [""Lt"", [""Attr"", [""Name"", ""newRec""], ""Remaining_""], [""Const"", 0]]]]]",+CRUD,0.944444444444444,,"You may claim ONE of the available gifts, while stock lasts."
+13,8,0,,user.Access == OWNER,0,"[""Eq"", [""Attr"", [""Name"", ""user""], ""Access""], [""Name"", ""OWNER""]]",+RU,0.901234567901235,,
+14,8,0,,,0,,-RU,0.91358024691358,,
+15,6,0,,newRec.Is_Subscriber_ != True,0,"[""NotEq"", [""Attr"", [""Name"", ""newRec""], ""Is_Subscriber_""], [""Const"", true]]",-CRUD,0.932098765432099,,Only eligible recipients may claim gifts. Verify your identity by entering your email first.
+16,6,0,,user.SessionID != rec.userID,0,"[""NotEq"", [""Attr"", [""Name"", ""user""], ""SessionID""], [""Attr"", [""Name"", ""rec""], ""userID""]]",-CRUD,0.938271604938272,,

@@ -1,0 +1,7 @@
+id,tableId,colIds
+1,*,*
+2,*SPECIAL,AccessRules
+5,Freebies,*
+6,Claims,*
+7,Eligible_Recipients,*
+8,Claims,"Allow_One_,Is_Subscriber_,userID,ItemText,Remaining_"

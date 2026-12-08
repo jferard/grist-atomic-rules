@@ -1,0 +1,817 @@
+/*
+   Copyright 2026 DGFiP / DTNum / Fabrique Numérique
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+*/
+import {OdsDocument} from "odf-kit";
+
+export type JSONPrimitive = null | boolean | number | string;
+export type JSONType = JSONPrimitive | JSONType[] | { [key: string]: JSONType };
+
+function isJSONPrimitive(jsonValue: unknown): jsonValue is JSONPrimitive {
+    return jsonValue === null || typeof jsonValue === "boolean" ||
+        typeof jsonValue === "number" || typeof jsonValue === "string";
+}
+
+/** straight from the table */
+export interface RawACLRule {
+    resource: number;
+    aclFormulaParsed: JSONType;
+    permissionsText: string; // eg. "+CRU-D"
+    memo: string;
+    rulePos: number;
+}
+
+export interface RawResource {
+    id: number;
+    tableId: string;
+    colIds: string; // chaîne séparée par des virgules, sera découpée en tableau plus tard
+}
+
+/** raw nodes (aclFormulaParsed) **/
+type NodeType =
+    "And"
+    | "Or"
+    | "Add"
+    | "Sub"
+    | "Mult"
+    | "Div"
+    | "Mod"
+    | "Not"
+    | "Eq"
+    | "NotEq"
+    | "Lt"
+    | "LtE"
+    | "Gt"
+    | "GtE"
+    | "Is"
+    | "IsNot"
+    | "In"
+    | "NotIn"
+    | "List"
+    | "Const"
+    | "Name"
+    | "Attr"
+    | "Comment"
+
+const NODE_TYPES = new Set<string>(["And", "Or", "Add", "Sub", "Mult", "Div", "Mod", "Not", "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "Is", "IsNot", "In", "NotIn", "List", "Const", "Name", "Attr", "Comment"]);
+
+function isNodeType(s: unknown): s is NodeType {
+    return typeof s === "string" && NODE_TYPES.has(s);
+}
+
+export class RawNode {
+    nodeType: NodeType;
+    children: Array<RawNodeOrPrimitive>;
+
+    constructor(nodeType: NodeType, children: Array<RawNodeOrPrimitive>) {
+        this.nodeType = nodeType;
+        this.children = children;
+    }
+
+    assertUnary() {
+        if (this.children.length !== 1) {
+            throw new Error(`${this.nodeType} node must have exactly one child`);
+        }
+    }
+
+    assertBinary() {
+        if (this.children.length !== 2) {
+            throw new Error(`${this.nodeType} node must have exactly one child`);
+        }
+    }
+}
+
+type RawNodeOrPrimitive = RawNode | JSONPrimitive;
+
+/** nodes */
+export interface Litteral {
+    value: string;
+    objDeps: Set<string>;
+}
+
+export class Node {
+    nodeType: NodeType;
+    children: Array<NodeOrLitteral>;
+
+    constructor(nodeType: NodeType, children: Array<NodeOrLitteral>) {
+        this.nodeType = nodeType;
+        this.children = children;
+    }
+}
+
+type NodeOrLitteral = Node | Litteral;
+
+function isLitteral(node: NodeOrLitteral): node is Litteral {
+    return "value" in node;
+}
+
+
+/** ACL rules */
+export class ACLRule {
+    resource: OneColResource;
+    node: NodeOrLitteral;
+    permissions: Permissions;
+    memo: string;
+    pos: number;
+
+    constructor(resource: OneColResource, node: NodeOrLitteral, permissions: Permissions, memo: string, pos: number) {
+        this.resource = resource;
+        this.node = node;
+        this.permissions = permissions;
+        this.memo = memo;
+        this.pos = pos;
+    }
+
+    static compare(a: ACLRule, b: ACLRule): number {
+        const cmpTable = OneColResource.compareTable(a.resource.tableId, b.resource.tableId);
+        if (cmpTable !== 0) {
+            return cmpTable;
+        }
+
+        const cmpCol = OneColResource.compareCol(a.resource.colId, b.resource.colId);
+        if (cmpCol !== 0) {
+            return cmpCol;
+        }
+
+        return 0;
+    }
+}
+
+export class Resource {
+    tableId: string;
+    colIds: string[];
+
+    constructor(tableId: string, colIds: string[]) {
+        this.tableId = tableId;
+        this.colIds = colIds;
+    }
+}
+
+export class OneColResource {
+    tableId: string;
+    colId: string;
+
+    constructor(tableId: string, colId: string) {
+        this.tableId = tableId;
+        this.colId = colId;
+    }
+
+    static compareTable(a: string, b: string): number {
+        return this.#compare(a, b);
+    }
+
+    static compareCol(a: string, b: string): number {
+        return this.#compare(a, b);
+    }
+
+    static #compare(a: string, b: string): number {
+        if (a === b) {
+            return 0;
+        }
+        if (b === "*") {  // "*" is always greatest, so a < b
+            return -1;
+        }
+        if (a === "*") {   // "*" is always greatest, so a > b
+            return 1;
+        }
+        return a < b ? -1 : 1;
+    }
+}
+
+export class Permissions {
+    C: boolean | null = null;
+    R: boolean | null = null;
+    U: boolean | null = null;
+    D: boolean | null = null;
+    S: boolean | null = null;
+
+    constructor({C = null, R = null, U = null, D = null, S = null}: Partial<Permissions>) {
+        this.C = C;
+        this.R = R;
+        this.U = U;
+        this.D = D;
+        this.S = S;
+    }
+
+    asList(): string[] {
+        const ret: string[] = [];
+        for (const attr of ["R", "U", "C", "D", "S"] as CrudLitteral[]) {
+            const val = this[attr];
+            if (val === true) {
+                ret.push(`+${attr}`);
+            } else if (val === false) {
+                ret.push(`-${attr}`);
+            }
+        }
+        return ret;
+    }
+}
+
+const DEFAULT_POS = 9999;
+
+const DEFAULT_ACL_RULES: ACLRule[] = [
+    new ACLRule(
+        new OneColResource("*", "*"),
+        {value: "user.Access == OWNER", objDeps: new Set(["user"])},
+        new Permissions({C: true, R: true, U: true, D: true}),
+        "fixed default rules (OWNER)",
+        DEFAULT_POS
+    ),
+    new ACLRule(
+        new OneColResource("*", "*"),
+        {value: "user.Access == EDITOR", objDeps: new Set(["user"])},
+        new Permissions({C: true, R: true, U: true, D: true}),
+        "fixed default rules (EDITOR)",
+        DEFAULT_POS
+    ),
+    new ACLRule(
+        new OneColResource("*", "*"),
+        {value: "user.Access == VIEWER", objDeps: new Set(["user"])},
+        new Permissions({C: false, R: true, U: false, D: false}),
+        "fixed default rules (VIEWER)",
+        DEFAULT_POS
+    ),
+    new ACLRule(
+        new OneColResource("*", "*"),
+        {value: "*", objDeps: new Set()},
+        new Permissions({C: false, R: false, U: false, D: false}),
+        "fixed default rules (all)",
+        DEFAULT_POS
+    ),
+];
+
+
+export const RESERVED_NAMES = new Set<string>(["user", "rec", "newRec", "choice"]);
+
+/** Mapping des codes d’opération → libellé français */
+export const OPERATION_BY_CODE: Record<CrudLitteral, string> = {
+    C: "Créer",
+    R: "Lire",
+    U: "Modifier",
+    D: "Supprimer",
+    S: "Structure",
+};
+
+/** Mapping du signe (+ / -) → booléen */
+export const PERMISSION_BY_CODE: Record<string, boolean> = {
+    "+": true,
+    "-": false,
+};
+
+
+export class RawNodeFactory {
+    /**
+     * Converts a JSON value into RawNodeOrPrimitive
+     * Recursive.
+     */
+    toRawNode(jsonValue: JSONType): RawNodeOrPrimitive {
+        if (isJSONPrimitive(jsonValue)) {
+            return jsonValue;
+        }
+
+        if (Array.isArray(jsonValue)) {
+            const [nodeType, ...args] = jsonValue;
+            if (!isNodeType(nodeType)) {
+                throw new Error(`Invalid node type: ${nodeType}`);
+            }
+            return new RawNode(
+                nodeType,
+                args.map(arg => this.toRawNode(arg as JSONType))
+            );
+        }
+
+        throw new Error(`Dictionary not supported in toRawNode: ${JSON.stringify(jsonValue)}`);
+    }
+}
+
+export class NodeCleaner {
+    /**
+     * Cleans a node. Applies expand then reduce.
+     */
+    cleanNode(node: NodeOrLitteral): NodeOrLitteral {
+        const expanded = this.expand(node);
+        return this.reduce(expanded);
+    }
+
+    /** Expands Or / And */
+    expand(node: NodeOrLitteral): NodeOrLitteral {
+        if (isLitteral(node)) {
+            return node;
+        }
+
+        const nodeType = node.nodeType;
+        const expandedChildren = node.children.map(c => this.expand(c));
+
+        if (nodeType === "Or") {
+            return new Node("Or", expandedChildren);
+        }
+        if (nodeType === "And") {
+            let tracks: Node[] = [new Node("And", [])];
+            for (const child of expandedChildren) {
+                if (isLitteral(child)) {
+                    tracks.forEach(t => (t.children).push(child));
+                } else if (child.nodeType === "Or") {
+                    // multiplication of paths
+                    const newTracks: Node[] = [];
+                    for (const track of tracks) {
+                        for (const grand of child.children) {
+                            newTracks.push(
+                                new Node(track.nodeType, [...track.children, grand])
+                            );
+                        }
+                    }
+                    tracks = newTracks;
+                } else { // And or any node
+                    tracks.forEach(t => (t.children as any[]).push(child));
+                }
+            }
+            if (tracks.length === 1) { // we didn't find any and + or
+                return node
+            } else {
+                return new Node("Or", tracks);
+            }
+        }
+
+        // any other node => return the node
+        return node;
+    }
+
+
+    /** Collapse des nœuds imbriqués du même type */
+    reduce(node: NodeOrLitteral): NodeOrLitteral {
+        if (isLitteral(node)) {
+            return node;
+        }
+
+        const nodeType = node.nodeType;
+        const collapsedChildren = node.children.map(c => this.reduce(c as any));
+
+        if (nodeType === "Or") {
+            const newChildren: Array<NodeOrLitteral> = [];
+            for (const child of collapsedChildren) {
+                if (isLitteral(child)) {
+                    newChildren.push(child);
+                } else if ((child as Node).nodeType === "Or") {
+                    newChildren.push(...(child as Node).children);
+                } else {
+                    newChildren.push(child);
+                }
+            }
+            return new Node("Or", newChildren);
+        }
+
+        if (nodeType === "And") {
+            const newChildren: Array<NodeOrLitteral> = [];
+            for (const child of collapsedChildren) {
+                if (isLitteral(child)) {
+                    newChildren.push(child);
+                } else if ((child as Node).nodeType === "And") {
+                    newChildren.push(...(child as Node).children);
+                } else {
+                    newChildren.push(child);
+                }
+            }
+            return new Node("And", newChildren);
+        }
+
+        return node;
+    }
+}
+
+
+type CrudLitteral = "C" | "R" | "U" | "D" | "S";
+
+function isCrudLitteral(ch: string): ch is CrudLitteral {
+    return ["C", "R", "U", "D", "S"].includes(ch);
+}
+
+
+export class RawACLRuleProcessor {
+    private resourceById: Map<number, Resource>;
+    private translator: LitteralTranslator;
+    private factory: RawNodeFactory;
+    private cleaner: NodeCleaner;
+
+    static create(resourceById: Map<number, Resource>): RawACLRuleProcessor {
+        return new RawACLRuleProcessor(
+            resourceById, new LitteralTranslator(), new RawNodeFactory(), new NodeCleaner());
+    }
+
+    private constructor(resourceById: Map<number, Resource>, translator: LitteralTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
+        this.resourceById = resourceById;
+        this.translator = translator;
+        this.factory = factory;
+        this.cleaner = cleaner;
+    }
+
+    processRawRules(rawRules: RawACLRule[]): ACLRule[] {
+        /**
+         * Transforms a RawACLRule list into an ACLRule sorted list.
+         * Adds default rules.
+         * */
+        const allRules: ACLRule[] = [];
+        for (const rawRule of rawRules) {
+            allRules.push(...this.processRawRule(rawRule));
+        }
+        allRules.push(...DEFAULT_ACL_RULES);
+        allRules.sort(ACLRule.compare);
+        return allRules;
+    }
+
+    /** Traite une règle brute et la « décompose » selon le type de nœud */
+    processRawRule(rawRule: RawACLRule): ACLRule[] {
+        const resource = this.resourceById.get(rawRule.resource);
+        if (!resource) {
+            throw new Error(`Resource ${rawRule.resource} not found`);
+        }
+
+        const tableId = resource.tableId;
+        if (tableId === "*SPECIAL") { // ignore seed rules
+            return [];
+        }
+        const finalNode = this.#extractNode(rawRule);
+        const permissions = this.parseACLText(rawRule.permissionsText);
+        const memo = rawRule.memo;
+        const pos = rawRule.rulePos;
+
+        if (finalNode instanceof Node && finalNode.nodeType === "Or") {
+            // each node Or is splitted into several rules
+            const result: ACLRule[] = [];
+            for (const child of finalNode.children as Node[]) {
+                for (const colId of resource.colIds) {
+                    const resource = new OneColResource(tableId, colId);
+                    result.push(new ACLRule(
+                        resource,
+                        child, permissions, memo, pos
+                    ));
+                }
+            }
+            return result;
+        } else {
+            // règle unique, dupliquée sur chaque colonne
+            return resource.colIds.map(colId => new ACLRule(
+                new OneColResource(tableId, colId),
+                finalNode, permissions, memo, pos
+            ));
+        }
+    }
+
+    #extractNode(rawRule: RawACLRule) {
+        const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
+        const node = this.translator.replaceLitterals(rawNode);
+        return this.cleaner.cleanNode(node);
+    }
+
+    /** Interprets the chain "+CRU-D" as a Permissions object */
+    parseACLText(text: string | null): Permissions {
+        const perm: Record<CrudLitteral, boolean | null> = {C: null, R: null, U: null, D: null, S: null};
+        if (text !== null) {
+            let sign = "?";
+            for (const ch of text) {
+                if (ch === "+" || ch === "-") {
+                    sign = ch;
+                } else if (isCrudLitteral(ch)) {
+                    perm[ch] = (sign === "+");
+                } else {
+                    throw new Error(`Invalid permission character: ${ch}`);
+                }
+            }
+        }
+        return new Permissions(perm);
+    }
+}
+
+export class LitteralTranslator {
+    /** Translates RawNode to Node */
+    private static readonly BINOP_BY_NODE_TYPE: Record<string, string> = {
+        Add: "+", Sub: "-", Mult: "*", Div: "/", Mod: "%",
+        Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=",
+        Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
+    };
+
+    private static readonly UNOP_BY_NODE_TYPE: Record<string, string> = {
+        Not: "not",
+    };
+
+    replaceLitterals(node: RawNodeOrPrimitive): NodeOrLitteral {
+        if (isJSONPrimitive(node)) {
+            // JSON primitive (null, bool, number, string)
+            return this.primitiveToLitteral(node);
+        }
+
+        const nodeType = node.nodeType;
+        switch (nodeType) {
+            case "Or":
+            case "And":
+                return new Node(
+                    nodeType,
+                    node.children.map(c => this.replaceLitterals(c))
+                );
+
+            case "Not":
+                return this.#translateNot(node);
+
+            case "In":
+                return this.#expandInNotIn(node, "Or", "Eq");
+
+            case "NotIn":
+                return this.#expandInNotIn(node, "And", "NotEq");
+
+            default:
+                if (LitteralTranslator.BINOP_BY_NODE_TYPE[nodeType]) {
+                    return this.translateBinaryOp(node);
+                } else if (LitteralTranslator.UNOP_BY_NODE_TYPE[nodeType]) {
+                    return this.translateUnaryOp(node);
+                } else { // default case
+                    return this.primitiveToLitteral(node);
+                }
+        }
+    }
+
+    #translateNot(node: RawNode) {
+        const child = node.children[0] as RawNode;
+        if (child.nodeType === "Not") {
+            // double not
+            return this.replaceLitterals(child.children[0] as any);
+        } else if (child.nodeType === "And") {
+            // De Morgan law : not (a and b) = not a or not b
+            return this.replaceLitterals(
+                new RawNode("Or", child.children.map(gr => new RawNode("Not", [gr])))
+            );
+        }
+        if (child.nodeType === "Or") {
+            // De Morgan law : not (a or b) = not a and not b
+            return this.replaceLitterals(
+                new RawNode("And", child.children.map(gr => new RawNode("Not", [gr])))
+            );
+        }
+        return this.translateUnaryOp(node);
+    }
+
+    #expandInNotIn(node: RawNode, rootNodeType: NodeType, cmpNodeType: NodeType) {
+        const [value, container] = node.children as [RawNode, RawNode];
+        if (container.nodeType === "List") {
+            if (container.children.length === 1) {
+                const eqNode = new RawNode(cmpNodeType, [value, container.children[0]]);
+                return this.replaceLitterals(eqNode);
+            } else {
+                const orNode = new RawNode(
+                    rootNodeType,
+                    container.children.map(v => new RawNode(cmpNodeType, [value, v]))
+                );
+                return this.replaceLitterals(orNode);
+            }
+        } else {
+            return this.translateBinaryOp(node);
+        }
+    }
+
+    private translateBinaryOp(node: RawNode): Litteral {
+        node.assertBinary();
+        const left = this.replaceLitterals(node.children[0]) as Litteral;
+        const right = this.replaceLitterals(node.children[1]) as Litteral;
+        const operator = LitteralTranslator.BINOP_BY_NODE_TYPE[node.nodeType];
+        return {
+            value: `${left.value} ${operator} ${right.value}`,
+            objDeps: new Set([...left.objDeps, ...right.objDeps]),
+        };
+    }
+
+    private translateUnaryOp(node: RawNode): Litteral {
+        node.assertUnary();
+        const inner = this.replaceLitterals(node.children[0] as any) as Litteral;
+        const operator = LitteralTranslator.UNOP_BY_NODE_TYPE[node.nodeType];
+        return {
+            value: `${operator} (${inner.value})`,
+            objDeps: new Set(inner.objDeps),
+        };
+    }
+
+    private primitiveToLitteral(node: RawNodeOrPrimitive): Litteral {
+        if (node instanceof RawNode) {
+            const nt = node.nodeType;
+            if (nt === "Name") {
+                const name = node.children[0] as string;
+                if (RESERVED_NAMES.has(name)) {
+                    return {value: name, objDeps: new Set([name])};
+                }
+                return {value: name, objDeps: new Set()};
+            }
+            if (nt === "Attr") {
+                const obj = this.primitiveToLitteral(node.children[0] as any);
+                const attr = node.children[1] as string;
+                return {
+                    value: `${obj.value}.${attr}`,
+                    objDeps: new Set(obj.objDeps),
+                };
+            }
+            if (nt === "Const") {
+                const constVal = node.children[0] as JSONPrimitive;
+                return {value: String(constVal), objDeps: new Set()};
+            }
+            // fallback
+            return {value: `err${JSON.stringify(node)}`, objDeps: new Set()};
+        } else {
+            // primitive JSON
+            return {value: String(node), objDeps: new Set()};
+        }
+    }
+}
+
+const ALLOWED = "✅";
+const FORBIDDEN = "❌";
+
+export class RowsFactory {
+    /** Create rows */
+    createRows(rawResources: RawResource[], rawRules: RawACLRule[]) {
+        const resourceById = this.#buildResourcesById(rawResources);
+
+        // Transform raw rules
+        const processor = RawACLRuleProcessor.create(resourceById);
+        const rules = processor.processRawRules(rawRules);
+
+        // Generate CSV
+        const rows: string[][] = [];
+        const header = [
+            "N",
+            "Utilisateur",
+            "Opération",
+            "Table",
+            "Colonne",
+            "Expression",
+            "Autorisé",
+            "Mémo",
+        ];
+        rows.push(header);
+
+        let n = 0;
+        for (const rule of rules) {
+            const {recs, users} = this.#findUsersAndRecs(rule.node);
+            const recExpression = recs.join(" and ");
+
+            for (const user of users) {
+                for (const p of rule.permissions.asList()) {
+                    const operation = OPERATION_BY_CODE[p.slice(1) as CrudLitteral];
+                    const permission = PERMISSION_BY_CODE[p[0]];
+                    n += 1;
+                    rows.push([
+                        n.toString(),
+                        user,
+                        operation ?? "",
+                        rule.resource.tableId,
+                        rule.resource.colId,
+                        recExpression,
+                        permission ? ALLOWED : FORBIDDEN,
+                        rule.memo,
+                    ]);
+                }
+            }
+        }
+        return rows;
+    }
+
+    #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
+        const resourceById = new Map<number, Resource>();
+        for (const rawResource of rawResources) {
+            const resource = new Resource(rawResource.tableId, rawResource.colIds.split(","));
+            resourceById.set(rawResource.id, resource);
+        }
+        return resourceById;
+    }
+
+    /**
+     * Search for users (`user.*`) and records (`rec.*` ou `newRec.*`)
+     *
+     * Returns two arrays `[recExpressions, userExpressions]`
+     */
+    #findUsersAndRecs(node: NodeOrLitteral): { recs: string[]; users: string[] } {
+        const users: Set<string> = new Set();
+        const recs: Set<string> = new Set();
+
+        const walk = (node: NodeOrLitteral): void => {
+            if (isLitteral(node)) {
+                if (node.objDeps.has("rec") || node.objDeps.has("newRec")) {
+                    recs.add(node.value);
+                } else if (node.objDeps.has("user")) {
+                    users.add(node.value);
+                }
+                return;
+            }
+
+            // n is a Node (type "And" ou "Or")
+            for (const child of node.children) {
+                walk(child);
+            }
+        };
+
+        walk(node);
+
+        // If np dependency, joker "*"
+        if (users.size === 0) {
+            users.add("*");
+        }
+        if (recs.size === 0) {
+            recs.add("*");
+        }
+
+        return {recs: Array.from(recs).sort(), users: Array.from(users).sort()};
+    }
+}
+
+export class RulesExporter {
+    async buildRows(docApi: grist.GristDocAPI) {
+        const resourceTable = await docApi.fetchTable("_grist_ACLResources");
+        const rawResources: RawResource[] = [];
+        resourceTable.id.forEach((id: number, index: number) => {
+            const resource = {
+                id: id,
+                tableId: resourceTable.tableId[index] as string,
+                colIds: resourceTable.colIds[index] as string
+            };
+            rawResources.push(resource);
+        });
+
+        const rulesTable = await docApi.fetchTable("_grist_ACLRules");
+        console.log(rulesTable);
+        const rawRules: RawACLRule[] = [];
+        rulesTable.id.forEach((_id: number, index: number) => {
+            const jsonText = rulesTable.aclFormulaParsed[index] as string;
+            let json;
+            if (jsonText !== "") {
+                json = JSON.parse(jsonText);
+            } else {
+                json = ""
+            }
+            const rawRule = {
+                resource: rulesTable.resource[index] as number,
+                aclFormulaParsed: json,
+                permissionsText: rulesTable.permissionsText[index] as string,
+                memo: rulesTable.memo[index] as string,
+                rulePos: rulesTable.rulePos[index] as number,
+            };
+            rawRules.push(rawRule);
+        });
+
+        const rowsFactory = new RowsFactory();
+        return rowsFactory.createRows(rawResources, rawRules);
+    }
+
+    async #generateDocument(rows: any[][]): Promise<Uint8Array<ArrayBufferLike>> {
+        const doc = new OdsDocument();
+        const sheet = doc.addSheet("AtomicRules");
+
+        sheet.addRow(rows[0], {
+            bold: true,
+            backgroundColor: "#DDDDDD",
+            align: "center",
+        });
+
+        for (let row of rows.slice(1)) {
+            sheet.addRow(row);
+        }
+
+        sheet.freezeRows(1);
+
+        return await doc.save();
+    }
+
+    async downloadDocument(rows: any[][], name: string) {
+        const bytes = await this.#generateDocument(rows);
+        const blob = new Blob([new Uint8Array(bytes)], {
+            type: "application/vnd.oasis.opendocument.spreadsheet",
+        });
+        this.download(blob, name);
+    }
+
+    download(zipContent: Blob, suggestedName: string) {
+        const url = URL.createObjectURL(zipContent);
+
+        // begin horrible hack
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = suggestedName;
+
+        document.body.appendChild(a);
+        a.click();
+        URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        // end horrible hack
+    }
+}
+
+export async function exportRules(docApi: grist.GristDocAPI) {
+    const exporter = new RulesExporter();
+    let rows = await exporter.buildRows(docApi);
+    await exporter.downloadDocument(rows, "atomic_rules.ods")
+}

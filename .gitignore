@@ -1,0 +1,8 @@
+.idea
+dist
+node_modules
+docs-gen
+coverage
+out
+
+package-lock.json

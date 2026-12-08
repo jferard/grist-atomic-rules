@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Grist Custom Widget</title>
+  <style>
+    body {
+      background-color: var(--grist-theme-bg-default, #ffffff);
+      color: var(--grist-theme-text, #111827);
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 16px;
+    }
+
+    #status {
+      font-size: 0.9rem;
+      color: #666;
+      margin-bottom: 12px;
+    }
+
+    .nice-btn {
+      background-color: #2563eb; /* Modern blue */
+      color: white;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      transition: background-color 0.2s ease, transform 0.1s ease;
+    }
+
+    /* Darkens slightly when hovered */
+    .nice-btn:hover {
+      background-color: #1d4ed8;
+    }
+
+    /* Presses down slightly when clicked */
+    .nice-btn:active {
+      transform: scale(0.98);
+    }
+  </style>
+
+  <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+  <script src="http://localhost:8000/grist_rules.js"></script>
+</head>
+<body>
+  <div id="status">Initializing widget...</div>
+  <div id="app">
+    <h1>Grist Atomic Rules</h1>
+    <p>Click on the "Export" button to generate atomic rules document.</p>
+    <p>An atomic rule:</p>
+    <ul>
+      <li>concerns one right (CRUD) and only one</li>
+      <li>has a condition that does not contain any of `or`, `in` or `not in` operators</li>
+      <li>separates what concerns the user from what concerns the record</li>
+    </ul>
+    <button class="nice-btn" id="export">Export</button>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+
+    grist.ready({
+      requiredAccess: 'full'
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      statusEl.style.display = "none";
+      if (typeof window.grrules === 'undefined') {
+        console.warn('garules.js was not found on window.');
+      }
+
+      const button = document.getElementById('export');
+      button.addEventListener('click', () => {
+        garules.exportRules(grist.docApi);
+      })
+    });
+  </script>
+</body>
+</html>
