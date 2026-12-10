@@ -532,7 +532,7 @@ export class LitteralTranslator {
                 if (LitteralTranslator.BINOP_BY_NODE_TYPE[nodeType]) {
                     return this.translateBinaryOp(node);
                 } else if (LitteralTranslator.UNOP_BY_NODE_TYPE[nodeType]) {
-                    return this.translateUnaryOp(node);
+                    return this.translateUnaryOp(node); // should not happen since Not is the only unary operator
                 } else { // default case
                     return this.primitiveToLitteral(node);
                 }
@@ -590,10 +590,17 @@ export class LitteralTranslator {
 
     private translateUnaryOp(node: RawNode): Litteral {
         node.assertUnary();
-        const inner = this.replaceLitterals(node.children[0] as any) as Litteral;
+        let child = node.children[0];
+        const inner = this.replaceLitterals(child) as Litteral;
         const operator = LitteralTranslator.UNOP_BY_NODE_TYPE[node.nodeType];
+        let value;
+        if (this.hasPriorityOverNot(child)) {
+            value = `${operator} ${inner.value}`;
+        } else {
+            value = `${operator} (${inner.value})`; // should not happen: every other operator has precedence.
+        }
         return {
-            value: `${operator} (${inner.value})`,
+            value: value,
             objDeps: new Set(inner.objDeps),
         };
     }
@@ -618,7 +625,7 @@ export class LitteralTranslator {
             }
             if (nt === "Const") {
                 const constVal = node.children[0] as JSONPrimitive;
-                return {value: String(constVal), objDeps: new Set()};
+                return {value: JSON.stringify(constVal), objDeps: new Set()};
             }
             // fallback
             return {value: `err${JSON.stringify(node)}`, objDeps: new Set()};
@@ -626,6 +633,15 @@ export class LitteralTranslator {
             // primitive JSON
             return {value: String(node), objDeps: new Set()};
         }
+    }
+
+    private hasPriorityOverNot(child: RawNodeOrPrimitive) {
+        if (isJSONPrimitive(child)) {
+            return true;
+        }
+        // https://docs.python.org/3/reference/expressions.html#operator-precedence
+
+        return !(["Or", "And"].includes(child.nodeType));
     }
 }
 
@@ -743,7 +759,6 @@ export class RulesExporter {
         });
 
         const rulesTable = await docApi.fetchTable("_grist_ACLRules");
-        console.log(rulesTable);
         const rawRules: RawACLRule[] = [];
         rulesTable.id.forEach((_id: number, index: number) => {
             const jsonText = rulesTable.aclFormulaParsed[index] as string;
