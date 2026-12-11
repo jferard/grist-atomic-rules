@@ -35,9 +35,10 @@ export interface RawACLRule {
 export interface RawResource {
     id: number;
     tableId: string;
-    colIds: string; // chaîne séparée par des virgules, sera découpée en tableau plus tard
+    colIds: string; // comma separated string
 }
 
+// https://github.com/gristlabs/grist-core/blob/main/sandbox/grist/predicate_formula.py#L18
 /** raw nodes (aclFormulaParsed) **/
 type UnaryNodeType =
     | "Not"
@@ -290,16 +291,16 @@ const DEFAULT_ACL_RULES: AtomicRule[] = [
 
 export const RESERVED_NAMES = new Set<string>(["user", "rec", "newRec", "choice"]);
 
-/** Mapping des codes d’opération → libellé français */
+/** Mapping right code → label */
 export const OPERATION_BY_CODE: Record<CrudLitteral, string> = {
-    C: "Créer",
-    R: "Lire",
-    U: "Modifier",
-    D: "Supprimer",
+    C: "Create",
+    R: "Read",
+    U: "Update",
+    D: "Delete",
     S: "Structure",
 };
 
-/** Mapping du signe (+ / -) → booléen */
+/** Mapping sign (+ / -) → boolean */
 export const PERMISSION_BY_CODE: Record<string, boolean> = {
     "+": true,
     "-": false,
@@ -384,7 +385,6 @@ export class NodeCleaner {
         return node;
     }
 
-
     /** Reduces same types */
     reduce(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
         if (isLitteral(node)) {
@@ -467,7 +467,7 @@ export class RawACLRuleProcessor {
         return allRules;
     }
 
-    /** Traite une règle brute et la « décompose » selon le type de nœud */
+    /** Processes a raw rule into an array of atomic rules */
     processRawRule(rawRule: RawACLRule): AtomicRule[] {
         const resource = this.resourceById.get(rawRule.resource);
         if (!resource) {
@@ -496,7 +496,7 @@ export class RawACLRuleProcessor {
             }
             return result;
         } else {
-            // règle unique, dupliquée sur chaque colonne
+            // unique rule: one for each column
             return resource.colIds.map(colId => new AtomicRule(
                 new OneColResource(tableId, colId),
                 finalNode, permissions, memo, pos
@@ -685,7 +685,6 @@ export class LitteralTranslator {
             return true;
         }
         // https://docs.python.org/3/reference/expressions.html#operator-precedence
-
         return !(["Or", "And"].includes(child.nodeType));
     }
 }
@@ -706,13 +705,13 @@ export class RowsFactory {
         const rows: string[][] = [];
         const header = [
             "N",
-            "Utilisateur",
-            "Opération",
+            "User",
+            "Action",
             "Table",
-            "Colonne",
+            "Column",
             "Expression",
-            "Autorisé",
-            "Mémo",
+            "Status",
+            "Memo",
         ];
         rows.push(header);
 

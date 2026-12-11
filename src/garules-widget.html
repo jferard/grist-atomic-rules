@@ -63,13 +63,13 @@
       <caption>ACLs</caption>
       <thead>
       <tr>
-        <th>Utilisateur</th>
-        <th>Opération</th>
+        <th>User</th>
+        <th>Action</th>
         <th>Table</th>
-        <th>Colonne</th>
+        <th>Column</th>
         <th>Expression</th>
-        <th>Autorisé</th>
-        <th>Mémo</th>
+        <th>Status</th>
+        <th>Memo</th>
       </tr>
       </thead>
       <tbody>
@@ -106,8 +106,8 @@
       const tableBody = document.querySelector('#acl tbody');
 
       const children = [];
-      // const exporter = new garules.RulesExporter();
-      // const rowsWithHeader = await exporter.buildRows(grist.docApi);
+      const exporter = new garules.RulesExporter();
+      const rowsWithHeader = await exporter.buildRows(grist.docApi);
 
       button.addEventListener('click', () => {
         garules.exportRules(rowsWithHeader);

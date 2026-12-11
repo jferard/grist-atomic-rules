@@ -27,7 +27,7 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
 
-        expect(rows[1]).toEqual(["1", "*", "Lire", "Items", "*", "*", "✅", "Read all"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Read all"]);
     });
 
     it("Handles empty aclFormulaParsed strings in buildRows", async () => {
@@ -49,6 +49,6 @@ describe("RulesExporter", () => {
 
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
-        expect(rows[1]).toEqual(["1", "*", "Lire", "Items", "*", "*", "✅", "Empty formula"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Empty formula"]);
     });
 });
