@@ -106,8 +106,8 @@
       const tableBody = document.querySelector('#acl tbody');
 
       const children = [];
-      const exporter = new garules.RulesExporter();
-      const rowsWithHeader = await exporter.buildRows(grist.docApi);
+      // const exporter = new garules.RulesExporter();
+      // const rowsWithHeader = await exporter.buildRows(grist.docApi);
 
       button.addEventListener('click', () => {
         garules.exportRules(rowsWithHeader);

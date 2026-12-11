@@ -1,7 +1,6 @@
 import {
-    ACLRule,
-    LitteralTranslator,
-    Node,
+    AtomicRule,
+    LitteralTranslator, NaryNode,
     NodeCleaner,
     OneColResource,
     Permissions, RawNode,
@@ -108,7 +107,7 @@ describe("LitteralTranslator", () => {
         const notAnd = new RawNode("Not", [
             new RawNode("And", [new RawNode("Name", ["a"]), new RawNode("Name", ["b"])])
         ]);
-        expect(translator.replaceLitterals(notAnd)).toEqual(new Node("Or", [
+        expect(translator.replaceLitterals(notAnd)).toEqual(new NaryNode("Or", [
             {value: "not a", objDeps: new Set()},
             {value: "not b", objDeps: new Set()}
         ]));
@@ -119,7 +118,7 @@ describe("LitteralTranslator", () => {
         const notOr = new RawNode("Not", [
             new RawNode("Or", [new RawNode("Name", ["a"]), new RawNode("Name", ["b"])])
         ]);
-        expect(translator.replaceLitterals(notOr)).toEqual(new Node("And", [
+        expect(translator.replaceLitterals(notOr)).toEqual(new NaryNode("And", [
             {value: "not a", objDeps: new Set()},
             {value: "not b", objDeps: new Set()}
         ]));
@@ -131,7 +130,7 @@ describe("LitteralTranslator", () => {
             new RawNode("List", [new RawNode("Const", [1]), new RawNode("Const", [2])])
         ]);
 
-        expect(translator.replaceLitterals(inList)).toEqual(new Node("Or", [
+        expect(translator.replaceLitterals(inList)).toEqual(new NaryNode("Or", [
             {value: "x == 1", objDeps: new Set()},
             {value: "x == 2", objDeps: new Set()}
         ]));
@@ -143,7 +142,7 @@ describe("LitteralTranslator", () => {
             new RawNode("List", [new RawNode("Const", [1]), new RawNode("Const", [2])])
         ]);
 
-        expect(translator.replaceLitterals(inList)).toEqual(new Node("And", [
+        expect(translator.replaceLitterals(inList)).toEqual(new NaryNode("And", [
             {value: "x != 1", objDeps: new Set()},
             {value: "x != 2", objDeps: new Set()}
         ]));
@@ -155,7 +154,7 @@ describe("LitteralTranslator", () => {
         const notOr = new RawNode("Not", [
             new RawNode("Or", [new RawNode("Name", ["a"]), new RawNode("Name", ["b"])])
         ]);
-        expect(translator.replaceLitterals(notOr)).toEqual(new Node("And", [
+        expect(translator.replaceLitterals(notOr)).toEqual(new NaryNode("And", [
             { value: "not a", objDeps: new Set() },
             { value: "not b", objDeps: new Set() }
         ]));

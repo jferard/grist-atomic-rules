@@ -1,4 +1,4 @@
-import {LitteralTranslator, Node, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
+import {LitteralTranslator, NaryNode, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 
@@ -11,10 +11,10 @@ describe("NodeCleaner", () => {
         const b = { value: "B", objDeps: new Set<string>() };
         const c = { value: "C", objDeps: new Set<string>() };
 
-        const tree = new Node("And", [new Node("Or", [a, b]), c]);
-        expect(cleaner.cleanNode(tree)).toEqual(new Node("Or", [
-            new Node("And", [a, c]),
-            new Node("And", [b, c])
+        const tree = new NaryNode("And", [new NaryNode("Or", [a, b]), c]);
+        expect(cleaner.cleanNode(tree)).toEqual(new NaryNode("Or", [
+            new NaryNode("And", [a, c]),
+            new NaryNode("And", [b, c])
         ]));
     });
 
@@ -24,17 +24,17 @@ describe("NodeCleaner", () => {
         const b = { value: "B", objDeps: new Set<string>() };
         const c = { value: "C", objDeps: new Set<string>() };
 
-        const tree = new Node("Or",
-            [new Node("And", [a, b]), c]);
-        expect(cleaner.cleanNode(tree)).toEqual(new Node("Or",
-            [new Node("And", [a, b]), c]));
+        const tree = new NaryNode("Or",
+            [new NaryNode("And", [a, b]), c]);
+        expect(cleaner.cleanNode(tree)).toEqual(new NaryNode("Or",
+            [new NaryNode("And", [a, b]), c]));
     });
 
     it("Keeps And nodes intact when children contain other And nodes without Or", () => {
         const cleaner = new NodeCleaner();
-        const innerAnd1 = new Node("And", [{ value: "a", objDeps: new Set() }]);
-        const innerAnd2 = new Node("And", [{ value: "b", objDeps: new Set() }]);
-        const outerAnd = new Node("And", [innerAnd1, innerAnd2]);
+        const innerAnd1 = new NaryNode("And", [{ value: "a", objDeps: new Set() }]);
+        const innerAnd2 = new NaryNode("And", [{ value: "b", objDeps: new Set() }]);
+        const outerAnd = new NaryNode("And", [innerAnd1, innerAnd2]);
 
         expect(cleaner.expand(outerAnd)).toEqual(outerAnd);
     });
@@ -43,18 +43,18 @@ describe("NodeCleaner", () => {
         const cleaner = new NodeCleaner();
         const a = { value: "a", objDeps: new Set<string>() };
         const b = { value: "b", objDeps: new Set<string>() };
-        const nestedOr = new Node("Or", [new Node("Or", [a]), b]);
+        const nestedOr = new NaryNode("Or", [new NaryNode("Or", [a]), b]);
 
-        expect(cleaner.reduce(nestedOr)).toEqual(new Node("Or", [a, b]));
+        expect(cleaner.reduce(nestedOr)).toEqual(new NaryNode("Or", [a, b]));
     });
 
     it("Flattens nested And nodes in reduce", () => {
         const cleaner = new NodeCleaner();
         const a = { value: "a", objDeps: new Set<string>() };
         const b = { value: "b", objDeps: new Set<string>() };
-        const nestedAnd = new Node("And", [new Node("And", [a]), b]);
+        const nestedAnd = new NaryNode("And", [new NaryNode("And", [a]), b]);
 
-        expect(cleaner.reduce(nestedAnd)).toEqual(new Node("And", [a, b]));
+        expect(cleaner.reduce(nestedAnd)).toEqual(new NaryNode("And", [a, b]));
     });
 
     it("Should expand then reduce", () => {
@@ -66,14 +66,14 @@ describe("NodeCleaner", () => {
         const node = translator.replaceLitterals(rawNode);
         const finalNode = cleaner.cleanNode(node);
 
-        expect(finalNode).toEqual(new Node("Or", [
-            new Node("And", [
+        expect(finalNode).toEqual(new NaryNode("Or", [
+            new NaryNode("And", [
                 {value: "user.Team.PROFIL_CODE == \"WSER\"", objDeps: new Set(["user"])},
                 {value: "rec.SERVICE == user.Team.SERVICE", objDeps: new Set(["rec", "user"])},
                 {value: "not rec.IDIR_SIGN_DATE", objDeps: new Set(["rec"])},
                 {value: "newRec.ISER_SIGN_DATE is null", objDeps: new Set(["newRec"])},
             ]),
-            new Node("And", [
+            new NaryNode("And", [
                 {value: "user.Team.PROFIL_CODE == \"VSER\"", objDeps: new Set(["user"])},
                 {value: "user.Team.DELEGATION > rec.ISER_DELEGATION", objDeps: new Set(["rec", "user"])},
                 {value: "rec.SERVICE == user.Team.SERVICE", objDeps: new Set(["rec", "user"])},
@@ -87,8 +87,8 @@ describe("NodeCleaner", () => {
         const cleaner = new NodeCleaner();
         const a = { value: "a", objDeps: new Set<string>() };
         const b = { value: "b", objDeps: new Set<string>() };
-        const orChild = new Node("Or", [a, b]);
-        const andNode = new Node("And", [orChild]);
+        const orChild = new NaryNode("Or", [a, b]);
+        const andNode = new NaryNode("And", [orChild]);
 
         expect(cleaner.reduce(andNode)).toEqual(andNode);
     });

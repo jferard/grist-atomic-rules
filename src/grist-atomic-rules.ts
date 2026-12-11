@@ -39,15 +39,21 @@ export interface RawResource {
 }
 
 /** raw nodes (aclFormulaParsed) **/
-type NodeType =
-    "And"
-    | "Or"
-    | "Add"
+type UnaryNodeType =
+    | "Not"
+    | "Const"
+    | "Name"
+    | "Attr"
+    | "Comment";
+
+const UNARY_NODE_TYPES = new Set<string>(["Not", "Const", "Name", "Attr", "Comment"]);
+
+type BinaryNodeType =
+    "Add"
     | "Sub"
     | "Mult"
     | "Div"
     | "Mod"
-    | "Not"
     | "Eq"
     | "NotEq"
     | "Lt"
@@ -57,14 +63,20 @@ type NodeType =
     | "Is"
     | "IsNot"
     | "In"
-    | "NotIn"
-    | "List"
-    | "Const"
-    | "Name"
-    | "Attr"
-    | "Comment"
+    | "NotIn";
 
-const NODE_TYPES = new Set<string>(["And", "Or", "Add", "Sub", "Mult", "Div", "Mod", "Not", "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "Is", "IsNot", "In", "NotIn", "List", "Const", "Name", "Attr", "Comment"]);
+const BINARY_NODE_TYPES = new Set<string>(["Add", "Sub", "Mult", "Div", "Mod", "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "Is", "IsNot", "In", "NotIn"]);
+
+type NaryNodeType =
+    "And"
+    | "Or"
+    | "List";
+
+const NARY_NODE_TYPES = new Set<string>(["And", "Or", "List"]);
+
+type NodeType = UnaryNodeType | BinaryNodeType | NaryNodeType;
+const NODE_TYPES = new Set<string>([...UNARY_NODE_TYPES, ...BINARY_NODE_TYPES, ...NARY_NODE_TYPES]);
+
 
 function isNodeType(s: unknown): s is NodeType {
     return typeof s === "string" && NODE_TYPES.has(s);
@@ -100,17 +112,41 @@ export interface Litteral {
     objDeps: Set<string>;
 }
 
-export class Node {
-    nodeType: NodeType;
-    children: Array<NodeOrLitteral>;
+export class UnaryNode {
+    nodeType: UnaryNodeType;
+    child: NodeOrLitteral;
 
-    constructor(nodeType: NodeType, children: Array<NodeOrLitteral>) {
+    constructor(nodeType: UnaryNodeType, child: NodeOrLitteral) {
+        this.nodeType = nodeType;
+        this.child = child;
+    }
+}
+
+export class BinaryNode {
+    nodeType: BinaryNodeType;
+    child1: NodeOrLitteral;
+    child2: NodeOrLitteral;
+
+    constructor(nodeType: BinaryNodeType, child1: NodeOrLitteral, child2: NodeOrLitteral) {
+        this.nodeType = nodeType;
+        this.child1 = child1;
+        this.child2 = child2;
+    }
+}
+
+export class NaryNode {
+    nodeType: NaryNodeType;
+    children: Array<NaryNodeOrLitteral>;
+
+    constructor(nodeType: NaryNodeType, children: Array<NaryNodeOrLitteral>) {
         this.nodeType = nodeType;
         this.children = children;
     }
 }
 
+type Node = UnaryNode | BinaryNode | NaryNode;
 type NodeOrLitteral = Node | Litteral;
+type NaryNodeOrLitteral = NaryNode | Litteral;
 
 function isLitteral(node: NodeOrLitteral): node is Litteral {
     return "value" in node;
@@ -118,14 +154,14 @@ function isLitteral(node: NodeOrLitteral): node is Litteral {
 
 
 /** ACL rules */
-export class ACLRule {
+export class AtomicRule {
     resource: OneColResource;
-    node: NodeOrLitteral;
+    node: NaryNodeOrLitteral;
     permissions: Permissions;
     memo: string;
     pos: number;
 
-    constructor(resource: OneColResource, node: NodeOrLitteral, permissions: Permissions, memo: string, pos: number) {
+    constructor(resource: OneColResource, node: NaryNodeOrLitteral, permissions: Permissions, memo: string, pos: number) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
@@ -133,7 +169,7 @@ export class ACLRule {
         this.pos = pos;
     }
 
-    static compare(a: ACLRule, b: ACLRule): number {
+    static compare(a: AtomicRule, b: AtomicRule): number {
         const cmpTable = OneColResource.compareTable(a.resource.tableId, b.resource.tableId);
         if (cmpTable !== 0) {
             return cmpTable;
@@ -220,29 +256,29 @@ export class Permissions {
 
 const DEFAULT_POS = 9999;
 
-const DEFAULT_ACL_RULES: ACLRule[] = [
-    new ACLRule(
+const DEFAULT_ACL_RULES: AtomicRule[] = [
+    new AtomicRule(
         new OneColResource("*", "*"),
         {value: "user.Access == OWNER", objDeps: new Set(["user"])},
         new Permissions({C: true, R: true, U: true, D: true}),
         "fixed default rules (OWNER)",
         DEFAULT_POS
     ),
-    new ACLRule(
+    new AtomicRule(
         new OneColResource("*", "*"),
         {value: "user.Access == EDITOR", objDeps: new Set(["user"])},
         new Permissions({C: true, R: true, U: true, D: true}),
         "fixed default rules (EDITOR)",
         DEFAULT_POS
     ),
-    new ACLRule(
+    new AtomicRule(
         new OneColResource("*", "*"),
         {value: "user.Access == VIEWER", objDeps: new Set(["user"])},
         new Permissions({C: false, R: true, U: false, D: false}),
         "fixed default rules (VIEWER)",
         DEFAULT_POS
     ),
-    new ACLRule(
+    new AtomicRule(
         new OneColResource("*", "*"),
         {value: "*", objDeps: new Set()},
         new Permissions({C: false, R: false, U: false, D: false}),
@@ -299,47 +335,48 @@ export class NodeCleaner {
     /**
      * Cleans a node. Applies expand then reduce.
      */
-    cleanNode(node: NodeOrLitteral): NodeOrLitteral {
+    cleanNode(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
         const expanded = this.expand(node);
         return this.reduce(expanded);
     }
 
     /** Expands Or / And */
-    expand(node: NodeOrLitteral): NodeOrLitteral {
+    expand(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
         if (isLitteral(node)) {
             return node;
         }
 
         const nodeType = node.nodeType;
-        const expandedChildren = node.children.map(c => this.expand(c));
 
         if (nodeType === "Or") {
-            return new Node("Or", expandedChildren);
+            const expandedChildren = node.children.map(c => this.expand(c));
+            return new NaryNode("Or", expandedChildren);
         }
         if (nodeType === "And") {
-            let tracks: Node[] = [new Node("And", [])];
+            const expandedChildren = node.children.map(c => this.expand(c));
+            let tracks: NaryNode[] = [new NaryNode("And", [])];
             for (const child of expandedChildren) {
                 if (isLitteral(child)) {
                     tracks.forEach(t => (t.children).push(child));
                 } else if (child.nodeType === "Or") {
                     // multiplication of paths
-                    const newTracks: Node[] = [];
+                    const newTracks: NaryNode[] = [];
                     for (const track of tracks) {
                         for (const grand of child.children) {
                             newTracks.push(
-                                new Node(track.nodeType, [...track.children, grand])
+                                new NaryNode(track.nodeType, [...track.children, grand])
                             );
                         }
                     }
                     tracks = newTracks;
                 } else { // And or any node
-                    tracks.forEach(t => (t.children as any[]).push(child));
+                    tracks.forEach(t => t.children.push(child));
                 }
             }
             if (tracks.length === 1) { // we didn't find any and + or
                 return node
             } else {
-                return new Node("Or", tracks);
+                return new NaryNode("Or", tracks);
             }
         }
 
@@ -348,41 +385,42 @@ export class NodeCleaner {
     }
 
 
-    /** Collapse des nœuds imbriqués du même type */
-    reduce(node: NodeOrLitteral): NodeOrLitteral {
+    /** Reduces same types */
+    reduce(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
         if (isLitteral(node)) {
             return node;
         }
 
         const nodeType = node.nodeType;
-        const collapsedChildren = node.children.map(c => this.reduce(c as any));
 
         if (nodeType === "Or") {
-            const newChildren: Array<NodeOrLitteral> = [];
-            for (const child of collapsedChildren) {
+            const reducedChildren = node.children.map(c => this.reduce(c));
+            const newChildren: Array<NaryNodeOrLitteral> = [];
+            for (const child of reducedChildren) {
                 if (isLitteral(child)) {
                     newChildren.push(child);
-                } else if ((child as Node).nodeType === "Or") {
-                    newChildren.push(...(child as Node).children);
+                } else if (child.nodeType === "Or") {
+                    newChildren.push(...child.children);
                 } else {
                     newChildren.push(child);
                 }
             }
-            return new Node("Or", newChildren);
+            return new NaryNode("Or", newChildren);
         }
 
         if (nodeType === "And") {
-            const newChildren: Array<NodeOrLitteral> = [];
-            for (const child of collapsedChildren) {
+            const reducedChildren = node.children.map(c => this.reduce(c));
+            const newChildren: Array<NaryNodeOrLitteral> = [];
+            for (const child of reducedChildren) {
                 if (isLitteral(child)) {
                     newChildren.push(child);
-                } else if ((child as Node).nodeType === "And") {
-                    newChildren.push(...(child as Node).children);
+                } else if (child.nodeType === "And") {
+                    newChildren.push(...child.children);
                 } else {
                     newChildren.push(child);
                 }
             }
-            return new Node("And", newChildren);
+            return new NaryNode("And", newChildren);
         }
 
         return node;
@@ -415,22 +453,22 @@ export class RawACLRuleProcessor {
         this.cleaner = cleaner;
     }
 
-    processRawRules(rawRules: RawACLRule[]): ACLRule[] {
+    processRawRules(rawRules: RawACLRule[]): AtomicRule[] {
         /**
          * Transforms a RawACLRule list into an ACLRule sorted list.
          * Adds default rules.
          * */
-        const allRules: ACLRule[] = [];
+        const allRules: AtomicRule[] = [];
         for (const rawRule of rawRules) {
             allRules.push(...this.processRawRule(rawRule));
         }
         allRules.push(...DEFAULT_ACL_RULES);
-        allRules.sort(ACLRule.compare);
+        allRules.sort(AtomicRule.compare);
         return allRules;
     }
 
     /** Traite une règle brute et la « décompose » selon le type de nœud */
-    processRawRule(rawRule: RawACLRule): ACLRule[] {
+    processRawRule(rawRule: RawACLRule): AtomicRule[] {
         const resource = this.resourceById.get(rawRule.resource);
         if (!resource) {
             throw new Error(`Resource ${rawRule.resource} not found`);
@@ -445,29 +483,28 @@ export class RawACLRuleProcessor {
         const memo = rawRule.memo;
         const pos = rawRule.rulePos;
 
-        if (finalNode instanceof Node && finalNode.nodeType === "Or") {
+        if (finalNode instanceof NaryNode && finalNode.nodeType === "Or") {
             // each node Or is splitted into several rules
-            const result: ACLRule[] = [];
-            for (const child of finalNode.children as Node[]) {
+            const result: AtomicRule[] = [];
+            for (const child of finalNode.children) {
                 for (const colId of resource.colIds) {
                     const resource = new OneColResource(tableId, colId);
-                    result.push(new ACLRule(
-                        resource,
-                        child, permissions, memo, pos
+                    result.push(new AtomicRule(
+                        resource, child, permissions, memo, pos
                     ));
                 }
             }
             return result;
         } else {
             // règle unique, dupliquée sur chaque colonne
-            return resource.colIds.map(colId => new ACLRule(
+            return resource.colIds.map(colId => new AtomicRule(
                 new OneColResource(tableId, colId),
                 finalNode, permissions, memo, pos
             ));
         }
     }
 
-    #extractNode(rawRule: RawACLRule) {
+    #extractNode(rawRule: RawACLRule): NaryNodeOrLitteral {
         const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
         const node = this.translator.replaceLitterals(rawNode);
         return this.cleaner.cleanNode(node);
@@ -504,7 +541,7 @@ export class LitteralTranslator {
         Not: "not",
     };
 
-    replaceLitterals(node: RawNodeOrPrimitive): NodeOrLitteral {
+    replaceLitterals(node: RawNodeOrPrimitive): NaryNodeOrLitteral {
         if (isJSONPrimitive(node)) {
             // JSON primitive (null, bool, number, string)
             return this.primitiveToLitteral(node);
@@ -514,7 +551,7 @@ export class LitteralTranslator {
         switch (nodeType) {
             case "Or":
             case "And":
-                return new Node(
+                return new NaryNode(
                     nodeType,
                     node.children.map(c => this.replaceLitterals(c))
                 );
@@ -539,11 +576,15 @@ export class LitteralTranslator {
         }
     }
 
-    #translateNot(node: RawNode) {
-        const child = node.children[0] as RawNode;
+    #translateNot(node: RawNode): NaryNodeOrLitteral {
+        const child = node.children[0];
+        if (isJSONPrimitive(child)) {
+            return this.translateUnaryOp(node);
+        }
+
         if (child.nodeType === "Not") {
             // double not
-            return this.replaceLitterals(child.children[0] as any);
+            return this.replaceLitterals(child.children[0]);
         } else if (child.nodeType === "And") {
             // De Morgan law : not (a and b) = not a or not b
             return this.replaceLitterals(
@@ -559,8 +600,12 @@ export class LitteralTranslator {
         return this.translateUnaryOp(node);
     }
 
-    #expandInNotIn(node: RawNode, rootNodeType: NodeType, cmpNodeType: NodeType) {
-        const [value, container] = node.children as [RawNode, RawNode];
+    #expandInNotIn(node: RawNode, rootNodeType: NodeType, cmpNodeType: NodeType): NaryNodeOrLitteral {
+        const [value, container] = node.children;
+        if (isJSONPrimitive(container)) {
+            return this.translateBinaryOp(node);
+        }
+
         if (container.nodeType === "List") {
             if (container.children.length === 1) {
                 const eqNode = new RawNode(cmpNodeType, [value, container.children[0]]);
@@ -711,11 +756,11 @@ export class RowsFactory {
      *
      * Returns two arrays `[recExpressions, userExpressions]`
      */
-    #findUsersAndRecs(node: NodeOrLitteral): { recs: string[]; users: string[] } {
+    #findUsersAndRecs(node: NaryNodeOrLitteral): { recs: string[]; users: string[] } {
         const users: Set<string> = new Set();
         const recs: Set<string> = new Set();
 
-        const walk = (node: NodeOrLitteral): void => {
+        const walk = (node: NaryNodeOrLitteral): void => {
             if (isLitteral(node)) {
                 if (node.objDeps.has("rec") || node.objDeps.has("newRec")) {
                     recs.add(node.value);
