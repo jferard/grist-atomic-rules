@@ -42,24 +42,52 @@
     .nice-btn:active {
       transform: scale(0.98);
     }
+
+    table { border-collapse: collapse; width: 100%; font-family: system-ui, sans-serif; }
+    th, td { border: 1px solid #d0d7de; padding: 8px 10px; text-align: left; }
+    th { background: var(--grist-theme-table-header-bg, #f6f8fa); vertical-align: top; }
   </style>
 
   <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
-  <script src="https://jferard.github.io/grist/grist-atomic-rules/grist_rules.js"></script>
+  <script src="http://localhost:8000/grist_rules.js"></script>
+  <!--  <script src="https://jferard.github.io/grist/grist-atomic-rules/grist_rules.js"></script> -->
 </head>
 <body>
   <div id="status">Initializing widget...</div>
   <div id="app">
     <h1>Grist Atomic Rules</h1>
-    <p>Click on the "Export" button to generate atomic rules document.</p>
-    <p>An atomic rule:</p>
-    <ul>
-      <li>concerns one right (CRUD) and only one</li>
-      <li>has a condition that does not contain any of `or`, `in` or `not in` operators</li>
-      <li>separates what concerns the user from what concerns the record</li>
-    </ul>
-    <button class="nice-btn" id="export">Export</button>
+    <p id="rules-count">Rules</p>
+    <p>Click on the "Export" button to generate atomic rules document.
+      <button class="nice-btn" id="export">Export</button></p>
+    <table id="acl">
+      <caption>ACLs</caption>
+      <thead>
+      <tr>
+        <th>Utilisateur</th>
+        <th>Opération</th>
+        <th>Table</th>
+        <th>Colonne</th>
+        <th>Expression</th>
+        <th>Autorisé</th>
+        <th>Mémo</th>
+      </tr>
+      </thead>
+      <tbody>
+      </tbody>
+    </table>
   </div>
+
+  <template id="acl-row-tpl">
+    <tr>
+      <td data-field="user"></td>
+      <td data-field="action"></td>
+      <td data-field="table"></td>
+      <td data-field="column"></td>
+      <td data-field="expression"></td>
+      <td data-field="status"></td>
+      <td data-field="memo"></td>
+    </tr>
+  </template>
 
   <script>
     const statusEl = document.getElementById('status');
@@ -68,16 +96,52 @@
       requiredAccess: 'full'
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       statusEl.style.display = "none";
       if (typeof window.grrules === 'undefined') {
         console.warn('garules.js was not found on window.');
       }
 
       const button = document.getElementById('export');
+      const tableBody = document.querySelector('#acl tbody');
+
+      const children = [];
+      const exporter = new garules.RulesExporter();
+      const rowsWithHeader = await exporter.buildRows(grist.docApi);
+
       button.addEventListener('click', () => {
-        garules.exportRules(grist.docApi);
-      })
+        garules.exportRules(rowsWithHeader);
+      });
+
+      const rows = rowsWithHeader.slice(1);
+
+      const rulesCountP = document.getElementById('rules-count');
+      let text;
+      switch (rows.length) {
+        case 0:
+          text = "No atomic rule found.";
+          break;
+        case 1:
+          text = "One atomic rule found.";
+          break;
+        default:
+          text = `${rowsWithHeader.length} atomic rules found.`;
+      }
+      rulesCountP.textContent = text;
+
+      const template = document.getElementById('acl-row-tpl');
+      for (let row of rows) {
+        const clone = template.content.cloneNode(true);
+        ["user", "action", "table", "column", "expression", "status", "memo"].forEach(
+                (key, index) => {
+
+                  const cell = clone.querySelector(`[data-field="${key}"]`);
+                  cell.textContent = row[index + 1];
+                }
+        );
+        children.push(clone);
+      }
+      tableBody.replaceChildren(...children);
     });
   </script>
 </body>

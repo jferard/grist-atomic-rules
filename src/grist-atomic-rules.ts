@@ -825,8 +825,7 @@ export class RulesExporter {
     }
 }
 
-export async function exportRules(docApi: grist.GristDocAPI) {
+export async function exportRules(rows: string[][]) {
     const exporter = new RulesExporter();
-    let rows = await exporter.buildRows(docApi);
     await exporter.downloadDocument(rows, "atomic_rules.ods")
 }

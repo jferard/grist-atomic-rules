@@ -1,6 +1,6 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
-import {exportRules, RawACLRule, RawResource, RowsFactory} from "../src/grist-atomic-rules";
+import {exportRules, RawACLRule, RawResource, RowsFactory, RulesExporter} from "../src/grist-atomic-rules";
 
 import path from 'node:path';
 import fs from 'node:fs';
@@ -79,7 +79,10 @@ describe("Full test", () => {
             }
         } as unknown as grist.GristDocAPI;
 
-        await exportRules(mockDocApi);
+
+        const exporter = new RulesExporter();
+        const rowsWithHeader = await exporter.buildRows(mockDocApi);
+        await exportRules(rowsWithHeader);
 
         expect(clicked).toEqual(true);
         expect(downloadedFilename).toEqual("atomic_rules.ods");
