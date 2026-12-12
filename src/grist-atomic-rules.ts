@@ -107,12 +107,6 @@ export class RawNode {
 
 type RawNodeOrPrimitive = RawNode | JSONPrimitive;
 
-/** nodes */
-export interface Leaf {
-    value: string;
-    objDeps: Set<string>;
-}
-
 export class UnaryNode {
     nodeType: UnaryNodeType;
     child: NodeOrLeaf;
@@ -146,6 +140,14 @@ export class NaryNode {
 }
 
 type Node = UnaryNode | BinaryNode | NaryNode;
+
+/** Everything that is not a And/Or/Not node */
+export interface Leaf {
+    value: string;
+    objDeps: Set<string>;
+    node: RawNodeOrPrimitive; // the underlying node
+}
+
 type NodeOrLeaf = Node | Leaf;
 type NaryNodeOrLeaf = NaryNode | Leaf;
 
@@ -312,28 +314,31 @@ const DEFAULT_POS = 9999;
 const DEFAULT_ACL_RULES: ACLRule[] = [
     new ACLRule(
         new Resource("*", ["*"]),
-        {value: "user.Access == OWNER", objDeps: new Set(["user"])},
+        {value: "user.Access == OWNER", objDeps: new Set(["user"]), node: new RawNode(
+            "Eq", [new RawNode("Attr", [new RawNode("Name", ["user"]), "Access"]), new RawNode("Name", ["OWNER"])]
+            )
+        },
         parseACLPermissionsText("+CRUD"),
         "fixed default rules (OWNER)",
         DEFAULT_POS
     ),
     new ACLRule(
         new Resource("*", ["*"]),
-        {value: "user.Access == EDITOR", objDeps: new Set(["user"])},
+        {value: "user.Access == EDITOR", objDeps: new Set(["user"]), node: new RawNode("Eq", [])},
         parseACLPermissionsText("+CRUD"),
         "fixed default rules (EDITOR)",
         DEFAULT_POS
     ),
     new ACLRule(
         new Resource("*", ["*"]),
-        {value: "user.Access == VIEWER", objDeps: new Set(["user"])},
+        {value: "user.Access == VIEWER", objDeps: new Set(["user"]), node: new RawNode("Eq", [])},
         parseACLPermissionsText("+R-CUD"),
         "fixed default rules (VIEWER)",
         DEFAULT_POS
     ),
     new ACLRule(
         new Resource("*", ["*"]),
-        {value: "*", objDeps: new Set()},
+        {value: "*", objDeps: new Set(), node: new RawNode("Eq", [])},
         parseACLPermissionsText("-CRUD"),
         "fixed default rules (all)",
         DEFAULT_POS
@@ -674,6 +679,7 @@ export class LeafTranslator {
         return {
             value: `${left.value} ${operator} ${right.value}`,
             objDeps: new Set([...left.objDeps, ...right.objDeps]),
+            node: node,
         };
     }
 
@@ -691,6 +697,7 @@ export class LeafTranslator {
         return {
             value: value,
             objDeps: new Set(inner.objDeps),
+            node: node,
         };
     }
 
@@ -700,9 +707,9 @@ export class LeafTranslator {
             if (nt === "Name") {
                 const name = node.children[0] as string;
                 if (RESERVED_NAMES.has(name)) {
-                    return {value: name, objDeps: new Set([name])};
+                    return {value: name, objDeps: new Set([name]), node: node};
                 }
-                return {value: name, objDeps: new Set()};
+                return {value: name, objDeps: new Set(), node: node};
             }
             if (nt === "Attr") {
                 const obj = this.primitiveToLeaf(node.children[0] as any);
@@ -710,17 +717,18 @@ export class LeafTranslator {
                 return {
                     value: `${obj.value}.${attr}`,
                     objDeps: new Set(obj.objDeps),
+                    node: node,
                 };
             }
             if (nt === "Const") {
                 const constVal = node.children[0] as JSONPrimitive;
-                return {value: JSON.stringify(constVal), objDeps: new Set()};
+                return {value: JSON.stringify(constVal), objDeps: new Set(), node: node};
             }
             // fallback
-            return {value: `err${JSON.stringify(node)}`, objDeps: new Set()};
+            return {value: `err${JSON.stringify(node)}`, objDeps: new Set(), node: node};
         } else {
             // primitive JSON
-            return {value: String(node), objDeps: new Set()};
+            return {value: String(node), objDeps: new Set(), node: node};
         }
     }
 
