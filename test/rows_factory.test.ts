@@ -1,6 +1,6 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
-import {RawACLRule, RawACLRuleProcessor, RawResource, RowsFactory} from "../src/grist-atomic-rules";
+import {RawACLRule, RawResource, RowsFactory} from "../src/grist-atomic-rules";
 
 describe("RowsFactory", () => {
     it("Generates atomic CSV/ODS rows including default rules", () => {

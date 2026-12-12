@@ -1,4 +1,4 @@
-import {LeafTranslator, RawNode, RawNodeFactory} from "../src/grist-atomic-rules";
+import {RawNode, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 

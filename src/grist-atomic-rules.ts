@@ -155,6 +155,11 @@ function isLeaf(node: NodeOrLeaf): node is Leaf {
     return "value" in node;
 }
 
+const LINTER_CODES = {
+    "ACL001": "Missing memo"
+};
+
+type LinterCode = keyof typeof LINTER_CODES;
 
 /** Represents a Grist rule */
 export class ACLRule {
@@ -163,9 +168,9 @@ export class ACLRule {
     permissions: Set<Permission>;
     memo: string;
     pos: number;
-    linterCodes: string[];
+    linterCodes: LinterCode[];
 
-    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: string[] = []) {
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: LinterCode[] = []) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
@@ -808,11 +813,17 @@ export class AtomicRulesHelper {
     }
 }
 
-export class AtomicRulesLinter {
-    lintInPlace(rules: ACLRule[]) {
+export class RulesLinter {
+    lintRulesInPlace(rules: ACLRule[]) {
         const helper = new AtomicRulesHelper();
         for (const rule of rules) {
-            const {hasRec, hasNewRec} = helper.hasRecOrNewRec(rule.node);
+            this.lintRuleInPlace(rule);
+        }
+    }
+
+    lintRuleInPlace(rule: ACLRule) {
+        if (rule.memo === "") {
+            rule.linterCodes.push("ACL001"); // missing memo
         }
     }
 }
@@ -829,9 +840,10 @@ export class RowsFactory {
         // Transform raw rules
         const processor = RawACLRuleProcessor.create(resourceById);
         const rules = processor.processRawRules(rawRules);
+        new RulesLinter().lintRulesInPlace(rules);
+
         const atomicRules = new RulesAtomizer().atomizeRules(rules);
 
-        new AtomicRulesLinter().lintInPlace(rules);
 
         // Generate CSV
         const rows: string[][] = [];
