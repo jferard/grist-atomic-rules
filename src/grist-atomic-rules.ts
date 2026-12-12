@@ -575,7 +575,7 @@ export class RulesAtomizer {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
                 result.push(new AtomicRule(
-                    resource, child, permission, aclRule.memo, aclRule.pos
+                    resource, child, permission, aclRule.memo, aclRule.pos, [...aclRule.linterCodes]
                 ));
             }
         }
@@ -856,6 +856,7 @@ export class RowsFactory {
             "Expression",
             "Status",
             "Memo",
+            "Linter",
         ];
         rows.push(header);
 
@@ -876,6 +877,7 @@ export class RowsFactory {
                 recExpression,
                 rule.permission.value ? ALLOWED : FORBIDDEN,
                 rule.memo,
+                rule.linterCodes.join(", ")
             ]);
         }
         return rows;

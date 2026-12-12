@@ -70,6 +70,7 @@
         <th>Expression</th>
         <th>Status</th>
         <th>Memo</th>
+        <th>Linter</th>
       </tr>
       </thead>
       <tbody>
@@ -86,6 +87,7 @@
       <td data-field="expression"></td>
       <td data-field="status"></td>
       <td data-field="memo"></td>
+      <td data-field="linter"></td>
     </tr>
   </template>
 
@@ -132,9 +134,8 @@
       const template = document.getElementById('acl-row-tpl');
       for (let row of rows) {
         const clone = template.content.cloneNode(true);
-        ["user", "action", "table", "column", "expression", "status", "memo"].forEach(
+        ["user", "action", "table", "column", "expression", "status", "memo", "linter"].forEach(
                 (key, index) => {
-
                   const cell = clone.querySelector(`[data-field="${key}"]`);
                   cell.textContent = row[index + 1];
                 }
