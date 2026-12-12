@@ -154,20 +154,41 @@ function isLitteral(node: NodeOrLitteral): node is Litteral {
 }
 
 
-/** ACL rules */
-export class AtomicRule {
-    resource: OneColResource;
+/** Represents a Grist rule */
+export class ACLRule {
+    resource: Resource;
     node: NaryNodeOrLitteral;
-    permissions: Permissions;
+    permissions: Set<Permission>;
     memo: string;
     pos: number;
+    linterCodes: string[];
 
-    constructor(resource: OneColResource, node: NaryNodeOrLitteral, permissions: Permissions, memo: string, pos: number) {
+    constructor(resource: Resource, node: NaryNodeOrLitteral, permissions: Set<Permission>, memo: string, pos: number, linterCodes: string[] = []) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
         this.memo = memo;
         this.pos = pos;
+        this.linterCodes = linterCodes;
+    }
+}
+
+/** Represents an atomic rule */
+export class AtomicRule {
+    resource: OneColResource;
+    node: NaryNodeOrLitteral;
+    permission: Permission;
+    memo: string;
+    pos: number;
+    linterCodes: string[];
+
+    constructor(resource: OneColResource, node: NaryNodeOrLitteral, permission: Permission, memo: string, pos: number, linterCodes: string[] = []) {
+        this.resource = resource;
+        this.node = node;
+        this.permission = permission;
+        this.memo = memo;
+        this.pos = pos;
+        this.linterCodes = linterCodes;
     }
 
     static compare(a: AtomicRule, b: AtomicRule): number {
@@ -184,6 +205,7 @@ export class AtomicRule {
         return 0;
     }
 }
+
 
 export class Resource {
     tableId: string;
@@ -226,63 +248,93 @@ export class OneColResource {
     }
 }
 
-export class Permissions {
-    C: boolean | null = null;
-    R: boolean | null = null;
-    U: boolean | null = null;
-    D: boolean | null = null;
-    S: boolean | null = null;
+export class Permission {
+    private static pool = new Map<CrudLitteral, Map<boolean, Permission>>()
+    readonly code: CrudLitteral;
+    readonly value: boolean;
 
-    constructor({C = null, R = null, U = null, D = null, S = null}: Partial<Permissions>) {
-        this.C = C;
-        this.R = R;
-        this.U = U;
-        this.D = D;
-        this.S = S;
+    private constructor(code: CrudLitteral, value: boolean) {
+        this.code = code;
+        this.value = value;
     }
 
-    asList(): string[] {
-        const ret: string[] = [];
-        for (const attr of ["R", "U", "C", "D", "S"] as CrudLitteral[]) {
-            const val = this[attr];
-            if (val === true) {
-                ret.push(`+${attr}`);
-            } else if (val === false) {
-                ret.push(`-${attr}`);
-            }
+    static of(code: CrudLitteral, value: boolean): Permission {
+        let instanceByValue = this.pool.get(code);
+        if (instanceByValue === undefined) {
+            instanceByValue = new Map<boolean, Permission>();
+            this.pool.set(code, instanceByValue);
         }
-        return ret;
+
+        let instance = instanceByValue.get(value);
+        if (instance === undefined) {
+            instance = new Permission(code, value);
+            instanceByValue.set(value, instance);
+        }
+        return instance;
+    }
+
+    static cmp(p1: Permission, p2: Permission) {
+        const compareStrings = new Intl.Collator().compare;
+        const compareBooleans = (a: boolean, b: boolean) => Number(a) - Number(b);
+        let c = compareStrings(p1.code, p2.code);
+        if (c == 0) {
+            return compareBooleans(p1.value, p2.value);
+        } else {
+            return c;
+        }
     }
 }
 
+/** Interprets the chain "+CRU-D" as a Permissions object */
+export function parseACLPermissionsText(text: string | null): Set<Permission> {
+    const perms = new Set<Permission>();
+    if (text === null) {
+        return perms;
+    }
+
+    let sign = "?";
+    for (const ch of text) {
+        if (ch === "+" || ch === "-") {
+            sign = ch;
+        } else if (isCrudLitteral(ch)) {
+            let permission = Permission.of(ch, (sign === "+"));
+            perms.add(permission);
+        } else {
+            throw new Error(`Invalid permission character: ${ch}`);
+        }
+    }
+    return perms;
+}
+
+
 const DEFAULT_POS = 9999;
 
-const DEFAULT_ACL_RULES: AtomicRule[] = [
-    new AtomicRule(
-        new OneColResource("*", "*"),
+const DEFAULT_ACL_RULES: ACLRule[] = [
+    new ACLRule(
+        new Resource("*", ["*"]),
         {value: "user.Access == OWNER", objDeps: new Set(["user"])},
-        new Permissions({C: true, R: true, U: true, D: true}),
+        parseACLPermissionsText("+CRUD"),
         "fixed default rules (OWNER)",
         DEFAULT_POS
     ),
-    new AtomicRule(
-        new OneColResource("*", "*"),
+    new ACLRule(
+        new Resource("*", ["*"]),
         {value: "user.Access == EDITOR", objDeps: new Set(["user"])},
-        new Permissions({C: true, R: true, U: true, D: true}),
+        parseACLPermissionsText("+CRUD"),
         "fixed default rules (EDITOR)",
         DEFAULT_POS
     ),
-    new AtomicRule(
-        new OneColResource("*", "*"),
+    new ACLRule(
+        new Resource("*", ["*"]),
         {value: "user.Access == VIEWER", objDeps: new Set(["user"])},
-        new Permissions({C: false, R: true, U: false, D: false}),
+        parseACLPermissionsText("+R-CUD"),
         "fixed default rules (VIEWER)",
         DEFAULT_POS
     ),
-    new AtomicRule(
-        new OneColResource("*", "*"),
+    new ACLRule(
+        new Resource("*", ["*"]),
         {value: "*", objDeps: new Set()},
-        new Permissions({C: false, R: false, U: false, D: false}),
+        parseACLPermissionsText("-CRUD"),
         "fixed default rules (all)",
         DEFAULT_POS
     ),
@@ -299,13 +351,6 @@ export const OPERATION_BY_CODE: Record<CrudLitteral, string> = {
     D: "Delete",
     S: "Structure",
 };
-
-/** Mapping sign (+ / -) → boolean */
-export const PERMISSION_BY_CODE: Record<string, boolean> = {
-    "+": true,
-    "-": false,
-};
-
 
 export class RawNodeFactory {
     /**
@@ -453,22 +498,24 @@ export class RawACLRuleProcessor {
         this.cleaner = cleaner;
     }
 
-    processRawRules(rawRules: RawACLRule[]): AtomicRule[] {
+    processRawRules(rawRules: RawACLRule[]): ACLRule[] {
         /**
-         * Transforms a RawACLRule list into an ACLRule sorted list.
+         * Transforms a RawACLRule list into an ACLRule
          * Adds default rules.
          * */
-        const allRules: AtomicRule[] = [];
+        const allRules: ACLRule[] = [];
         for (const rawRule of rawRules) {
-            allRules.push(...this.processRawRule(rawRule));
+            const rule = this.processRawRule(rawRule);
+            if (rule !== null) {
+                allRules.push(rule);
+            }
         }
         allRules.push(...DEFAULT_ACL_RULES);
-        allRules.sort(AtomicRule.compare);
         return allRules;
     }
 
     /** Processes a raw rule into an array of atomic rules */
-    processRawRule(rawRule: RawACLRule): AtomicRule[] {
+    processRawRule(rawRule: RawACLRule): ACLRule | null {
         const resource = this.resourceById.get(rawRule.resource);
         if (!resource) {
             throw new Error(`Resource ${rawRule.resource} not found`);
@@ -476,32 +523,14 @@ export class RawACLRuleProcessor {
 
         const tableId = resource.tableId;
         if (tableId === "*SPECIAL") { // ignore seed rules
-            return [];
+            return null;
         }
-        const finalNode = this.#extractNode(rawRule);
-        const permissions = this.parseACLText(rawRule.permissionsText);
+        let finalNode = this.#extractNode(rawRule);
+        const permissions = parseACLPermissionsText(rawRule.permissionsText);
         const memo = rawRule.memo;
         const pos = rawRule.rulePos;
 
-        if (finalNode instanceof NaryNode && finalNode.nodeType === "Or") {
-            // each node Or is splitted into several rules
-            const result: AtomicRule[] = [];
-            for (const child of finalNode.children) {
-                for (const colId of resource.colIds) {
-                    const resource = new OneColResource(tableId, colId);
-                    result.push(new AtomicRule(
-                        resource, child, permissions, memo, pos
-                    ));
-                }
-            }
-            return result;
-        } else {
-            // unique rule: one for each column
-            return resource.colIds.map(colId => new AtomicRule(
-                new OneColResource(tableId, colId),
-                finalNode, permissions, memo, pos
-            ));
-        }
+        return new ACLRule(resource, finalNode, permissions, memo, pos);
     }
 
     #extractNode(rawRule: RawACLRule): NaryNodeOrLitteral {
@@ -509,23 +538,38 @@ export class RawACLRuleProcessor {
         const node = this.translator.replaceLitterals(rawNode);
         return this.cleaner.cleanNode(node);
     }
+}
 
-    /** Interprets the chain "+CRU-D" as a Permissions object */
-    parseACLText(text: string | null): Permissions {
-        const perm: Record<CrudLitteral, boolean | null> = {C: null, R: null, U: null, D: null, S: null};
-        if (text !== null) {
-            let sign = "?";
-            for (const ch of text) {
-                if (ch === "+" || ch === "-") {
-                    sign = ch;
-                } else if (isCrudLitteral(ch)) {
-                    perm[ch] = (sign === "+");
-                } else {
-                    throw new Error(`Invalid permission character: ${ch}`);
-                }
+export class RulesAtomizer {
+    atomizeRules(rules: ACLRule[]) {
+        return rules.flatMap(rule => this.atomizeRule(rule));
+    }
+
+    atomizeRule(aclRule: ACLRule): AtomicRule[] {
+        const finalNode = aclRule.node;
+        if (finalNode instanceof NaryNode && finalNode.nodeType === "Or") {
+            // each node Or is split into several rules
+            const result: AtomicRule[] = [];
+            for (const child of finalNode.children) {
+                result.push(...this.#toAtomic(aclRule, child));
+            }
+            return result;
+        } else {
+            return this.#toAtomic(aclRule, finalNode);
+        }
+    }
+
+    #toAtomic(aclRule: ACLRule, child: NaryNode | Litteral): AtomicRule[] {
+        const result: AtomicRule[] = [];
+        for (const colId of aclRule.resource.colIds) {
+            const resource = new OneColResource(aclRule.resource.tableId, colId);
+            for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
+                result.push(new AtomicRule(
+                    resource, child, permission, aclRule.memo, aclRule.pos
+                ));
             }
         }
-        return new Permissions(perm);
+        return result;
     }
 }
 
@@ -689,65 +733,30 @@ export class LitteralTranslator {
     }
 }
 
-const ALLOWED = "✅";
-const FORBIDDEN = "❌";
+export class AtomicRulesHelper {
+    hasRecOrNewRec(node: NaryNodeOrLitteral): { hasRec: boolean; hasNewRec: boolean } {
+        let hasRec = false;
+        let hasNewRec = false;
 
-export class RowsFactory {
-    /** Create rows */
-    createRows(rawResources: RawResource[], rawRules: RawACLRule[]) {
-        const resourceById = this.#buildResourcesById(rawResources);
-
-        // Transform raw rules
-        const processor = RawACLRuleProcessor.create(resourceById);
-        const rules = processor.processRawRules(rawRules);
-
-        // Generate CSV
-        const rows: string[][] = [];
-        const header = [
-            "N",
-            "User",
-            "Action",
-            "Table",
-            "Column",
-            "Expression",
-            "Status",
-            "Memo",
-        ];
-        rows.push(header);
-
-        let n = 0;
-        for (const rule of rules) {
-            const {recs, users} = this.#findUsersAndRecs(rule.node);
-            const recExpression = recs.join(" and ");
-
-            for (const user of users) {
-                for (const p of rule.permissions.asList()) {
-                    const operation = OPERATION_BY_CODE[p.slice(1) as CrudLitteral];
-                    const permission = PERMISSION_BY_CODE[p[0]];
-                    n += 1;
-                    rows.push([
-                        n.toString(),
-                        user,
-                        operation ?? "",
-                        rule.resource.tableId,
-                        rule.resource.colId,
-                        recExpression,
-                        permission ? ALLOWED : FORBIDDEN,
-                        rule.memo,
-                    ]);
+        const walk = (node: NaryNodeOrLitteral): void => {
+            if (isLitteral(node)) {
+                if (node.objDeps.has("rec")) {
+                    hasRec = true;
+                } else if (node.objDeps.has("newRec")) {
+                    hasNewRec = true;
                 }
+                return;
             }
-        }
-        return rows;
-    }
 
-    #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
-        const resourceById = new Map<number, Resource>();
-        for (const rawResource of rawResources) {
-            const resource = new Resource(rawResource.tableId, rawResource.colIds.split(","));
-            resourceById.set(rawResource.id, resource);
-        }
-        return resourceById;
+            // n is a Node (type "And" ou "Or")
+            for (const child of node.children) {
+                walk(child);
+            }
+        };
+
+        walk(node);
+
+        return {hasRec: hasRec, hasNewRec: hasNewRec};
     }
 
     /**
@@ -755,7 +764,7 @@ export class RowsFactory {
      *
      * Returns two arrays `[recExpressions, userExpressions]`
      */
-    #findUsersAndRecs(node: NaryNodeOrLitteral): { recs: string[]; users: string[] } {
+    findUsersAndRecs(node: NaryNodeOrLitteral): { recs: string[]; users: string[] } {
         const users: Set<string> = new Set();
         const recs: Set<string> = new Set();
 
@@ -765,6 +774,8 @@ export class RowsFactory {
                     recs.add(node.value);
                 } else if (node.objDeps.has("user")) {
                     users.add(node.value);
+                } else {
+                    recs.add(node.value);
                 }
                 return;
             }
@@ -786,6 +797,77 @@ export class RowsFactory {
         }
 
         return {recs: Array.from(recs).sort(), users: Array.from(users).sort()};
+    }
+}
+
+export class AtomicRulesLinter {
+    lintInPlace(rules: ACLRule[]) {
+        const helper = new AtomicRulesHelper();
+        for (const rule of rules) {
+            const {hasRec, hasNewRec} = helper.hasRecOrNewRec(rule.node);
+        }
+    }
+}
+
+const ALLOWED = "✅";
+const FORBIDDEN = "❌";
+
+export class RowsFactory {
+    /** Create rows */
+    createRows(rawResources: RawResource[], rawRules: RawACLRule[]) {
+        const helper = new AtomicRulesHelper();
+        const resourceById = this.#buildResourcesById(rawResources);
+
+        // Transform raw rules
+        const processor = RawACLRuleProcessor.create(resourceById);
+        const rules = processor.processRawRules(rawRules);
+        const atomicRules = new RulesAtomizer().atomizeRules(rules);
+
+        new AtomicRulesLinter().lintInPlace(rules);
+
+        // Generate CSV
+        const rows: string[][] = [];
+        const header = [
+            "N",
+            "User",
+            "Action",
+            "Table",
+            "Column",
+            "Expression",
+            "Status",
+            "Memo",
+        ];
+        rows.push(header);
+
+        let n = 0;
+        for (const rule of atomicRules) {
+            const {recs, users} = helper.findUsersAndRecs(rule.node);
+            const usersExpression = users.join(" and ") || "*";
+            const recExpression = recs.join(" and ") || "*";
+
+            const operation = OPERATION_BY_CODE[rule.permission.code];
+            n += 1;
+            rows.push([
+                n.toString(),
+                usersExpression,
+                operation ?? "",
+                rule.resource.tableId,
+                rule.resource.colId,
+                recExpression,
+                rule.permission.value ? ALLOWED : FORBIDDEN,
+                rule.memo,
+            ]);
+        }
+        return rows;
+    }
+
+    #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
+        const resourceById = new Map<number, Resource>();
+        for (const rawResource of rawResources) {
+            const resource = new Resource(rawResource.tableId, rawResource.colIds.split(","));
+            resourceById.set(rawResource.id, resource);
+        }
+        return resourceById;
     }
 }
 

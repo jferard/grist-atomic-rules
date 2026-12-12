@@ -1,5 +1,5 @@
 import {
-    AtomicRule,
+    ACLRule,
     LitteralTranslator, NaryNode,
     NodeCleaner,
     OneColResource,

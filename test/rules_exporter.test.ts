@@ -1,9 +1,5 @@
 /// <reference path="../src/grist.d.ts" />
-import path from 'node:path';
-import fs from 'node:fs';
-import Papa from 'papaparse';
-import {loadCSV} from "./tests_helper";
-import {RawACLRule, RawResource, RowsFactory, RulesExporter} from "../src/grist-atomic-rules";
+import {RulesExporter} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 
 describe("RulesExporter", () => {
@@ -11,7 +7,7 @@ describe("RulesExporter", () => {
         const mockDocApi = {
             fetchTable: async (tableName: string) => {
                 if (tableName === "_grist_ACLResources") {
-                    return { id: [2], tableId: ["Items"], colIds: ["*"] };
+                    return {id: [2], tableId: ["Items"], colIds: ["*"]};
                 }
                 return {
                     id: [1],
@@ -27,14 +23,15 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
 
-        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Read all"]);
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all"]);
     });
 
     it("Handles empty aclFormulaParsed strings in buildRows", async () => {
         const mockDocApi = {
             fetchTable: async (tableName: string) => {
                 if (tableName === "_grist_ACLResources") {
-                    return { id:[2], tableId: ["Items"], colIds: ["*"] };
+                    return {id: [2], tableId: ["Items"], colIds: ["*"]};
                 }
                 return {
                     id: [1],
@@ -49,6 +46,8 @@ describe("RulesExporter", () => {
 
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
+
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo"]);
         expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Empty formula"]);
     });
 });

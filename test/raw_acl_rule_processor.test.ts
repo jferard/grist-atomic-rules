@@ -1,7 +1,14 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
-import {RawACLRule, RawACLRuleProcessor, Resource} from "../src/grist-atomic-rules";
+import {
+    parseACLPermissionsText,
+    Permission,
+    RawACLRule,
+    RawACLRuleProcessor,
+    Resource
+} from "../src/grist-atomic-rules";
 import {PERMISSIONS} from "./fixture/permissions_constants";
+import {assertNonNull} from "./tests_helper";
 
 describe("RawACLRuleProcessor", () => {
     const resources = new Map<number, Resource>([
@@ -9,30 +16,42 @@ describe("RawACLRuleProcessor", () => {
         [2, new Resource("*SPECIAL", ["*"])]
     ]);
 
-    it("Throws if resource id is missing", () => {
+    it("Ignores *SPECIAL table", () => {
         const specialRule: RawACLRule = { resource: 2, aclFormulaParsed: "", permissionsText: "+R", memo: "", rulePos: 1 };
+
+        const processor = RawACLRuleProcessor.create(resources);
+        expect(processor.processRawRule(specialRule)).toEqual(null);
+    });
+
+    it("Throws if resource id is missing", () => {
         const missingRule: RawACLRule = { resource: 99, aclFormulaParsed: "", permissionsText: "+R", memo: "", rulePos: 1 };
 
         const processor = RawACLRuleProcessor.create(resources);
-        expect(processor.processRawRule(specialRule)).toEqual([]);
         expect(() => processor.processRawRule(missingRule)).toThrow("Resource 99 not found");
     });
 
     it("Throws on invalid permission characters", () => {
-        const processor = RawACLRuleProcessor.create(resources);
-        expect(() => processor.parseACLText("+X")).toThrow("Invalid permission character: X");
+        expect(() => parseACLPermissionsText("+X")).toThrow("Invalid permission character: X");
+    });
+
+    it("Checks Permission equals", async function () {
+        let p1 = Permission.of("C", true);
+        let p2 = Permission.of("C", true);
+        expect(p1).toEqual(p2);
     });
 
     it("Builds an archive importer", async function () {
-        const processor = RawACLRuleProcessor.create(new Map());
-        const permissions = processor.parseACLText("+CR-D");
-        expect(permissions.asList()).toEqual(["+R", "+C", "-D"]);
+        const permissions = parseACLPermissionsText("+CR-D");
+        expect(permissions).toEqual(new Set<Permission>([
+            Permission.of("C", true),
+            Permission.of("R", true),
+            Permission.of("D", false)
+        ]));
     });
 
     it("Parses a null permission", async function () {
-        const processor = RawACLRuleProcessor.create(new Map());
-        const permissions = processor.parseACLText(null);
-        expect(permissions.asList()).toEqual([]);
+        const permissions = parseACLPermissionsText(null);
+        expect(permissions).toBeEmpty();
     });
 
     it("Splits a multicolumn rule", () => {
@@ -49,12 +68,10 @@ describe("RawACLRuleProcessor", () => {
         const processor = RawACLRuleProcessor.create(resourceById);
 
         const result = processor.processRawRule(rawACLRule);
-        expect(result.length).toEqual(4);
-        for (const r of result) {
-            expect(r.resource.tableId).toEqual("foo");
-            expect(["bar", "baz"]).toInclude(r.resource.colId);
-            expect(r.memo).toEqual("memo");
-            expect(r.pos).toEqual(1.0);
-        }
+        assertNonNull(result);
+        expect(result.resource.tableId).toEqual("foo");
+        expect(["bar", "baz"]).toEqual(result.resource.colIds);
+        expect(result.memo).toEqual("memo");
+        expect(result.pos).toEqual(1.0);
     });
 });
