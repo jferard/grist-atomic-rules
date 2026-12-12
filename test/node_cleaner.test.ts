@@ -1,4 +1,4 @@
-import {LitteralTranslator, NaryNode, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
+import {LeafTranslator, NaryNode, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 
@@ -60,10 +60,10 @@ describe("NodeCleaner", () => {
     it("Should expand then reduce", () => {
         const factory = new RawNodeFactory();
         const cleaner = new NodeCleaner();
-        const translator = new LitteralTranslator();
+        const translator = new LeafTranslator();
 
         const rawNode = factory.toRawNode(PERMISSIONS);
-        const node = translator.replaceLitterals(rawNode);
+        const node = translator.replaceLeaves(rawNode);
         const finalNode = cleaner.cleanNode(node);
 
         expect(finalNode).toEqual(new NaryNode("Or", [

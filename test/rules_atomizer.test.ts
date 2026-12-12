@@ -3,7 +3,7 @@ import {expect} from 'earl';
 import {
     ACLRule,
     AtomicRule,
-    Litteral,
+    Leaf,
     NaryNode,
     OneColResource,
     Permission,
@@ -19,8 +19,8 @@ describe("RulesAtomizer", () => {
                     {value: "rec.N < 10", objDeps: new Set(["rec"])},
                     {value: "rec.N >= 0", objDeps: new Set(["rec"])},
             ]),
-            {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Litteral,
-            {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Litteral,
+            {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Leaf,
+            {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Leaf,
         ]);
 
         const rule = new ACLRule(
@@ -80,56 +80,56 @@ describe("RulesAtomizer", () => {
             ),
             new AtomicRule(
                 new OneColResource("table", "col1"),
-                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Litteral,
+                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Leaf,
                 Permission.of("C", true),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col1"),
-                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Litteral,
+                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Leaf,
                 Permission.of("D", false),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col2"),
-                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Litteral,
+                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Leaf,
                 Permission.of("C", true),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col2"),
-                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Litteral,
+                {value: "user.Team.Service == rec.Service", objDeps: new Set(["user", "rec"])} as Leaf,
                 Permission.of("D", false),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col1"),
-                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Litteral,
+                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Leaf,
                 Permission.of("C", true),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col1"),
-                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Litteral,
+                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Leaf,
                 Permission.of("D", false),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col2"),
-                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Litteral,
+                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Leaf,
                 Permission.of("C", true),
                 "memo",
                 1
             ),
             new AtomicRule(
                 new OneColResource("table", "col2"),
-                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Litteral,
+                {value: "user.Team.Role == \"ok\"", objDeps: new Set(["user"])} as Leaf,
                 Permission.of("D", false),
                 "memo",
                 1

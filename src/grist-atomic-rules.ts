@@ -108,16 +108,16 @@ export class RawNode {
 type RawNodeOrPrimitive = RawNode | JSONPrimitive;
 
 /** nodes */
-export interface Litteral {
+export interface Leaf {
     value: string;
     objDeps: Set<string>;
 }
 
 export class UnaryNode {
     nodeType: UnaryNodeType;
-    child: NodeOrLitteral;
+    child: NodeOrLeaf;
 
-    constructor(nodeType: UnaryNodeType, child: NodeOrLitteral) {
+    constructor(nodeType: UnaryNodeType, child: NodeOrLeaf) {
         this.nodeType = nodeType;
         this.child = child;
     }
@@ -125,10 +125,10 @@ export class UnaryNode {
 
 export class BinaryNode {
     nodeType: BinaryNodeType;
-    child1: NodeOrLitteral;
-    child2: NodeOrLitteral;
+    child1: NodeOrLeaf;
+    child2: NodeOrLeaf;
 
-    constructor(nodeType: BinaryNodeType, child1: NodeOrLitteral, child2: NodeOrLitteral) {
+    constructor(nodeType: BinaryNodeType, child1: NodeOrLeaf, child2: NodeOrLeaf) {
         this.nodeType = nodeType;
         this.child1 = child1;
         this.child2 = child2;
@@ -137,19 +137,19 @@ export class BinaryNode {
 
 export class NaryNode {
     nodeType: NaryNodeType;
-    children: Array<NaryNodeOrLitteral>;
+    children: Array<NaryNodeOrLeaf>;
 
-    constructor(nodeType: NaryNodeType, children: Array<NaryNodeOrLitteral>) {
+    constructor(nodeType: NaryNodeType, children: Array<NaryNodeOrLeaf>) {
         this.nodeType = nodeType;
         this.children = children;
     }
 }
 
 type Node = UnaryNode | BinaryNode | NaryNode;
-type NodeOrLitteral = Node | Litteral;
-type NaryNodeOrLitteral = NaryNode | Litteral;
+type NodeOrLeaf = Node | Leaf;
+type NaryNodeOrLeaf = NaryNode | Leaf;
 
-function isLitteral(node: NodeOrLitteral): node is Litteral {
+function isLeaf(node: NodeOrLeaf): node is Leaf {
     return "value" in node;
 }
 
@@ -157,13 +157,13 @@ function isLitteral(node: NodeOrLitteral): node is Litteral {
 /** Represents a Grist rule */
 export class ACLRule {
     resource: Resource;
-    node: NaryNodeOrLitteral;
+    node: NaryNodeOrLeaf;
     permissions: Set<Permission>;
     memo: string;
     pos: number;
     linterCodes: string[];
 
-    constructor(resource: Resource, node: NaryNodeOrLitteral, permissions: Set<Permission>, memo: string, pos: number, linterCodes: string[] = []) {
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: string[] = []) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
@@ -176,13 +176,13 @@ export class ACLRule {
 /** Represents an atomic rule */
 export class AtomicRule {
     resource: OneColResource;
-    node: NaryNodeOrLitteral;
+    node: NaryNodeOrLeaf;
     permission: Permission;
     memo: string;
     pos: number;
     linterCodes: string[];
 
-    constructor(resource: OneColResource, node: NaryNodeOrLitteral, permission: Permission, memo: string, pos: number, linterCodes: string[] = []) {
+    constructor(resource: OneColResource, node: NaryNodeOrLeaf, permission: Permission, memo: string, pos: number, linterCodes: string[] = []) {
         this.resource = resource;
         this.node = node;
         this.permission = permission;
@@ -249,7 +249,7 @@ export class OneColResource {
 }
 
 export class Permission {
-    private static pool = new Map<CrudLitteral, Map<boolean, Permission>>()
+    private static pool = new Map<CrudLitteral, Map<boolean, Permission>>();
     readonly code: CrudLitteral;
     readonly value: boolean;
 
@@ -381,14 +381,14 @@ export class NodeCleaner {
     /**
      * Cleans a node. Applies expand then reduce.
      */
-    cleanNode(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
+    cleanNode(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
         const expanded = this.expand(node);
         return this.reduce(expanded);
     }
 
     /** Expands Or / And */
-    expand(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
-        if (isLitteral(node)) {
+    expand(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
+        if (isLeaf(node)) {
             return node;
         }
 
@@ -402,7 +402,7 @@ export class NodeCleaner {
             const expandedChildren = node.children.map(c => this.expand(c));
             let tracks: NaryNode[] = [new NaryNode("And", [])];
             for (const child of expandedChildren) {
-                if (isLitteral(child)) {
+                if (isLeaf(child)) {
                     tracks.forEach(t => (t.children).push(child));
                 } else if (child.nodeType === "Or") {
                     // multiplication of paths
@@ -431,8 +431,8 @@ export class NodeCleaner {
     }
 
     /** Reduces same types */
-    reduce(node: NaryNodeOrLitteral): NaryNodeOrLitteral {
-        if (isLitteral(node)) {
+    reduce(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
+        if (isLeaf(node)) {
             return node;
         }
 
@@ -440,9 +440,9 @@ export class NodeCleaner {
 
         if (nodeType === "Or") {
             const reducedChildren = node.children.map(c => this.reduce(c));
-            const newChildren: Array<NaryNodeOrLitteral> = [];
+            const newChildren: Array<NaryNodeOrLeaf> = [];
             for (const child of reducedChildren) {
-                if (isLitteral(child)) {
+                if (isLeaf(child)) {
                     newChildren.push(child);
                 } else if (child.nodeType === "Or") {
                     newChildren.push(...child.children);
@@ -455,9 +455,9 @@ export class NodeCleaner {
 
         if (nodeType === "And") {
             const reducedChildren = node.children.map(c => this.reduce(c));
-            const newChildren: Array<NaryNodeOrLitteral> = [];
+            const newChildren: Array<NaryNodeOrLeaf> = [];
             for (const child of reducedChildren) {
-                if (isLitteral(child)) {
+                if (isLeaf(child)) {
                     newChildren.push(child);
                 } else if (child.nodeType === "And") {
                     newChildren.push(...child.children);
@@ -482,16 +482,16 @@ function isCrudLitteral(ch: string): ch is CrudLitteral {
 
 export class RawACLRuleProcessor {
     private resourceById: Map<number, Resource>;
-    private translator: LitteralTranslator;
+    private translator: LeafTranslator;
     private factory: RawNodeFactory;
     private cleaner: NodeCleaner;
 
     static create(resourceById: Map<number, Resource>): RawACLRuleProcessor {
         return new RawACLRuleProcessor(
-            resourceById, new LitteralTranslator(), new RawNodeFactory(), new NodeCleaner());
+            resourceById, new LeafTranslator(), new RawNodeFactory(), new NodeCleaner());
     }
 
-    private constructor(resourceById: Map<number, Resource>, translator: LitteralTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
+    private constructor(resourceById: Map<number, Resource>, translator: LeafTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
         this.resourceById = resourceById;
         this.translator = translator;
         this.factory = factory;
@@ -533,9 +533,9 @@ export class RawACLRuleProcessor {
         return new ACLRule(resource, finalNode, permissions, memo, pos);
     }
 
-    #extractNode(rawRule: RawACLRule): NaryNodeOrLitteral {
+    #extractNode(rawRule: RawACLRule): NaryNodeOrLeaf {
         const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
-        const node = this.translator.replaceLitterals(rawNode);
+        const node = this.translator.replaceLeaves(rawNode);
         return this.cleaner.cleanNode(node);
     }
 }
@@ -559,7 +559,7 @@ export class RulesAtomizer {
         }
     }
 
-    #toAtomic(aclRule: ACLRule, child: NaryNode | Litteral): AtomicRule[] {
+    #toAtomic(aclRule: ACLRule, child: NaryNode | Leaf): AtomicRule[] {
         const result: AtomicRule[] = [];
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
@@ -573,7 +573,7 @@ export class RulesAtomizer {
     }
 }
 
-export class LitteralTranslator {
+export class LeafTranslator {
     /** Translates RawNode to Node */
     private static readonly BINOP_BY_NODE_TYPE: Record<string, string> = {
         Add: "+", Sub: "-", Mult: "*", Div: "/", Mod: "%",
@@ -585,10 +585,10 @@ export class LitteralTranslator {
         Not: "not",
     };
 
-    replaceLitterals(node: RawNodeOrPrimitive): NaryNodeOrLitteral {
+    replaceLeaves(node: RawNodeOrPrimitive): NaryNodeOrLeaf {
         if (isJSONPrimitive(node)) {
             // JSON primitive (null, bool, number, string)
-            return this.primitiveToLitteral(node);
+            return this.primitiveToLeaf(node);
         }
 
         const nodeType = node.nodeType;
@@ -597,7 +597,7 @@ export class LitteralTranslator {
             case "And":
                 return new NaryNode(
                     nodeType,
-                    node.children.map(c => this.replaceLitterals(c))
+                    node.children.map(c => this.replaceLeaves(c))
                 );
 
             case "Not":
@@ -610,17 +610,17 @@ export class LitteralTranslator {
                 return this.#expandInNotIn(node, "And", "NotEq");
 
             default:
-                if (LitteralTranslator.BINOP_BY_NODE_TYPE[nodeType]) {
+                if (LeafTranslator.BINOP_BY_NODE_TYPE[nodeType]) {
                     return this.translateBinaryOp(node);
-                } else if (LitteralTranslator.UNOP_BY_NODE_TYPE[nodeType]) {
+                } else if (LeafTranslator.UNOP_BY_NODE_TYPE[nodeType]) {
                     return this.translateUnaryOp(node); // should not happen since Not is the only unary operator
                 } else { // default case
-                    return this.primitiveToLitteral(node);
+                    return this.primitiveToLeaf(node);
                 }
         }
     }
 
-    #translateNot(node: RawNode): NaryNodeOrLitteral {
+    #translateNot(node: RawNode): NaryNodeOrLeaf {
         const child = node.children[0];
         if (isJSONPrimitive(child)) {
             return this.translateUnaryOp(node);
@@ -628,23 +628,23 @@ export class LitteralTranslator {
 
         if (child.nodeType === "Not") {
             // double not
-            return this.replaceLitterals(child.children[0]);
+            return this.replaceLeaves(child.children[0]);
         } else if (child.nodeType === "And") {
             // De Morgan law : not (a and b) = not a or not b
-            return this.replaceLitterals(
+            return this.replaceLeaves(
                 new RawNode("Or", child.children.map(gr => new RawNode("Not", [gr])))
             );
         }
         if (child.nodeType === "Or") {
             // De Morgan law : not (a or b) = not a and not b
-            return this.replaceLitterals(
+            return this.replaceLeaves(
                 new RawNode("And", child.children.map(gr => new RawNode("Not", [gr])))
             );
         }
         return this.translateUnaryOp(node);
     }
 
-    #expandInNotIn(node: RawNode, rootNodeType: NodeType, cmpNodeType: NodeType): NaryNodeOrLitteral {
+    #expandInNotIn(node: RawNode, rootNodeType: NodeType, cmpNodeType: NodeType): NaryNodeOrLeaf {
         const [value, container] = node.children;
         if (isJSONPrimitive(container)) {
             return this.translateBinaryOp(node);
@@ -653,35 +653,35 @@ export class LitteralTranslator {
         if (container.nodeType === "List") {
             if (container.children.length === 1) {
                 const eqNode = new RawNode(cmpNodeType, [value, container.children[0]]);
-                return this.replaceLitterals(eqNode);
+                return this.replaceLeaves(eqNode);
             } else {
                 const orNode = new RawNode(
                     rootNodeType,
                     container.children.map(v => new RawNode(cmpNodeType, [value, v]))
                 );
-                return this.replaceLitterals(orNode);
+                return this.replaceLeaves(orNode);
             }
         } else {
             return this.translateBinaryOp(node);
         }
     }
 
-    private translateBinaryOp(node: RawNode): Litteral {
+    private translateBinaryOp(node: RawNode): Leaf {
         node.assertBinary();
-        const left = this.replaceLitterals(node.children[0]) as Litteral;
-        const right = this.replaceLitterals(node.children[1]) as Litteral;
-        const operator = LitteralTranslator.BINOP_BY_NODE_TYPE[node.nodeType];
+        const left = this.replaceLeaves(node.children[0]) as Leaf;
+        const right = this.replaceLeaves(node.children[1]) as Leaf;
+        const operator = LeafTranslator.BINOP_BY_NODE_TYPE[node.nodeType];
         return {
             value: `${left.value} ${operator} ${right.value}`,
             objDeps: new Set([...left.objDeps, ...right.objDeps]),
         };
     }
 
-    private translateUnaryOp(node: RawNode): Litteral {
+    private translateUnaryOp(node: RawNode): Leaf {
         node.assertUnary();
         let child = node.children[0];
-        const inner = this.replaceLitterals(child) as Litteral;
-        const operator = LitteralTranslator.UNOP_BY_NODE_TYPE[node.nodeType];
+        const inner = this.replaceLeaves(child) as Leaf;
+        const operator = LeafTranslator.UNOP_BY_NODE_TYPE[node.nodeType];
         let value;
         if (this.hasPriorityOverNot(child)) {
             value = `${operator} ${inner.value}`;
@@ -694,7 +694,7 @@ export class LitteralTranslator {
         };
     }
 
-    private primitiveToLitteral(node: RawNodeOrPrimitive): Litteral {
+    private primitiveToLeaf(node: RawNodeOrPrimitive): Leaf {
         if (node instanceof RawNode) {
             const nt = node.nodeType;
             if (nt === "Name") {
@@ -705,7 +705,7 @@ export class LitteralTranslator {
                 return {value: name, objDeps: new Set()};
             }
             if (nt === "Attr") {
-                const obj = this.primitiveToLitteral(node.children[0] as any);
+                const obj = this.primitiveToLeaf(node.children[0] as any);
                 const attr = node.children[1] as string;
                 return {
                     value: `${obj.value}.${attr}`,
@@ -734,12 +734,12 @@ export class LitteralTranslator {
 }
 
 export class AtomicRulesHelper {
-    hasRecOrNewRec(node: NaryNodeOrLitteral): { hasRec: boolean; hasNewRec: boolean } {
+    hasRecOrNewRec(node: NaryNodeOrLeaf): { hasRec: boolean; hasNewRec: boolean } {
         let hasRec = false;
         let hasNewRec = false;
 
-        const walk = (node: NaryNodeOrLitteral): void => {
-            if (isLitteral(node)) {
+        const walk = (node: NaryNodeOrLeaf): void => {
+            if (isLeaf(node)) {
                 if (node.objDeps.has("rec")) {
                     hasRec = true;
                 } else if (node.objDeps.has("newRec")) {
@@ -764,12 +764,12 @@ export class AtomicRulesHelper {
      *
      * Returns two arrays `[recExpressions, userExpressions]`
      */
-    findUsersAndRecs(node: NaryNodeOrLitteral): { recs: string[]; users: string[] } {
+    findUsersAndRecs(node: NaryNodeOrLeaf): { recs: string[]; users: string[] } {
         const users: Set<string> = new Set();
         const recs: Set<string> = new Set();
 
-        const walk = (node: NaryNodeOrLitteral): void => {
-            if (isLitteral(node)) {
+        const walk = (node: NaryNodeOrLeaf): void => {
+            if (isLeaf(node)) {
                 if (node.objDeps.has("rec") || node.objDeps.has("newRec")) {
                     recs.add(node.value);
                 } else if (node.objDeps.has("user")) {
