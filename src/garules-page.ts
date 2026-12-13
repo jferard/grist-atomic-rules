@@ -247,6 +247,7 @@ export class GARHTMLPageHandler {
             locked: locked,
         };
     }
+
     #buildStdFilter<T>(func: (atomicRule: AtomicRule) => T, locked: Set<T>) {
         const valuesSet = new Set<T>();
         this.atomicRules.forEach((atomicRule) => {
@@ -291,7 +292,7 @@ export class GARHTMLPageHandler {
         menu.append(actions);
 
         /** Sync the badge */
-        function syncBadge(){
+        function syncBadge() {
             const count = columnFilter.chosen.size;
             const total = columnFilter.values.length;
             switch (count) {
@@ -371,7 +372,6 @@ export class GARHTMLPageHandler {
         this.atomicRules.forEach((rule, index) => {
             const htmlRow = htmlRows[index];
             const visible = rulesMatcher.match(rule);
-            console.error("VISIBLE", visible);
             htmlRow.hidden = !visible;
         });
     }
@@ -390,19 +390,16 @@ class RulesMatcher {
             let users = rule.users.map((u) => u.value);
             if (users.length === 0) {
                 if (!userFilter.chosen.has("*")) {
-                    console.error("Decision user");
                     return false;
                 }
             } else if (!users.some((u) => userFilter.chosen.has(u))) {
-                    console.error("Decision user");
-                    return false;
+                return false;
             }
         }
         const actionFilter = this.filters.action;
         if (actionFilter !== undefined) {
             let m = actionFilter.chosen.has(rule.permission.code);
             if (!m) {
-                console.error("Decision action");
                 return false;
             }
         }
@@ -410,7 +407,6 @@ class RulesMatcher {
         if (tableFilter !== undefined) {
             let m = tableFilter.chosen.has(rule.resource.tableId);
             if (!m) {
-                console.error("Decision table");
                 return false;
             }
         }
@@ -418,7 +414,6 @@ class RulesMatcher {
         if (columnFilter !== undefined) {
             let m = columnFilter.chosen.has(rule.resource.colId);
             if (!m) {
-                console.error("Decision column");
                 return false;
             }
         }
@@ -427,11 +422,9 @@ class RulesMatcher {
             let recs = rule.recs.map((u) => u.value);
             if (recs.length === 0) {
                 if (!expressionFilter.chosen.has("*")) {
-                    console.error("Decision expression");
                     return false;
                 }
             } else if (!recs.some((r) => expressionFilter.chosen.has(r))) {
-                console.error("Decision expression");
                 return false;
             }
         }
@@ -439,7 +432,6 @@ class RulesMatcher {
         if (statusFilter !== undefined) {
             let m = statusFilter.chosen.has(rule.permission.value);
             if (!m) {
-                console.error("Decision status");
                 return false;
             }
         }
@@ -447,7 +439,6 @@ class RulesMatcher {
         if (memoFilter !== undefined) {
             let m = memoFilter.chosen.has(rule.memo);
             if (!m) {
-                console.error("Decision memo");
                 return false;
             }
         }
@@ -455,12 +446,10 @@ class RulesMatcher {
         if (linterFilter !== undefined) {
             if (rule.linterCodes.length === 0) {
                 if (!linterFilter.chosen.has("")) {
-                    console.error("Decision linter");
                     return false;
                 }
             } else {
                 if (!rule.linterCodes.some((u) => linterFilter.chosen.has(u))) {
-                    console.error("Decision linter");
                     return false;
                 }
             }

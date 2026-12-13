@@ -89,6 +89,21 @@
       pageHandler.showSummary();
       pageHandler.addRulesToTable();
       pageHandler.addFilters();
+
+      document.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!target) {
+          return;
+        }
+
+        const openFilters = document.querySelectorAll("details.filter[open]");
+        openFilters.forEach((details) => {
+          // If the click happened outside this <details> element, close it
+          if (!details.contains(target)) {
+            details.open = false;
+          }
+        });
+      });
     });
   </script>
 </body>
