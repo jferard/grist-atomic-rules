@@ -1,5 +1,6 @@
-import {ACLRule, Leaf, Permission, RawNode, Resource, RulesLinter} from "../src/grist-atomic-rules";
+import {ACLRule, Resource, RulesLinter} from "../src/grist-atomic-rules";
 import {expect} from "earl";
+import {Leaf, Permission, RawNode} from "../src/garules-common";
 
 describe("RulesLinter", () => {
     it("Lints a rule", () => {

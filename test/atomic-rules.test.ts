@@ -1,6 +1,13 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
-import {exportRules, RawACLRule, RawResource, RowsFactory, RulesExporter} from "../src/grist-atomic-rules";
+import {
+    exportRules,
+    RawACLRule,
+    RawResource,
+    RowsFactory,
+    RulesExporter,
+    RulesFactory
+} from "../src/grist-atomic-rules";
 
 import path from 'node:path';
 import fs from 'node:fs';
@@ -34,8 +41,9 @@ describe("Full test", () => {
             }
         });
 
-        const rowsFactory = new RowsFactory();
-        let rows = rowsFactory.createRows(rawResources, rawRules);
+        const factory = new RowsFactory();
+        const atomicRules = new RulesFactory().createRules(rawResources, rawRules);
+        const rows = factory.atomicRulesToCSVRows(atomicRules);
 
         const csvString = Papa.unparse(rows);
         const destPath = path.join(__dirname, '../out', 'permissions.csv');

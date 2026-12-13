@@ -23,8 +23,8 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
 
-        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo"]);
-        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all"]);
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all", "ACL201"]);
     });
 
     it("Handles empty aclFormulaParsed strings in buildRows", async () => {
@@ -47,7 +47,7 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
 
-        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo"]);
-        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Empty formula"]);
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Empty formula", "ACL201"]);
     });
 });

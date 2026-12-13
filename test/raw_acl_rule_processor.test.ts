@@ -2,13 +2,13 @@
 import {expect} from 'earl';
 import {
     parseACLPermissionsText,
-    Permission,
     RawACLRule,
     RawACLRuleProcessor,
     Resource
 } from "../src/grist-atomic-rules";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 import {assertNonNull} from "./tests_helper";
+import {Permission} from "../src/garules-common";
 
 describe("RawACLRuleProcessor", () => {
     const resources = new Map<number, Resource>([

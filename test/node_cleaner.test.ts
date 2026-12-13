@@ -1,6 +1,7 @@
-import {LeafTranslator, NaryNode, NodeCleaner, RawNode, RawNodeFactory} from "../src/grist-atomic-rules";
+import {LeafTranslator, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
+import {NaryNode, RawNode} from "../src/garules-common";
 
 describe("NodeCleaner", () => {
     const cleaner = new NodeCleaner();

@@ -14,9 +14,27 @@
    limitations under the License.
 */
 import {OdsDocument} from "odf-kit";
+import {GARHTMLPageHandler} from "./garules-page";
+import {
+    AtomicRule,
+    CrudLitteral,
+    FinalNodeOrLeaf,
+    isCrudLitteral,
+    isLeaf,
+    isNodeType,
+    JSONPrimitive,
+    JSONType,
+    Leaf,
+    LinterCode,
+    NaryNode,
+    NaryNodeOrLeaf,
+    NodeType,
+    OneColResource,
+    Permission,
+    RawNode,
+    RawNodeOrPrimitive
+} from "./garules-common";
 
-export type JSONPrimitive = null | boolean | number | string;
-export type JSONType = JSONPrimitive | JSONType[] | { [key: string]: JSONType };
 
 function isJSONPrimitive(jsonValue: unknown): jsonValue is JSONPrimitive {
     return jsonValue === null || typeof jsonValue === "boolean" ||
@@ -38,128 +56,6 @@ export interface RawResource {
     colIds: string; // comma separated string
 }
 
-// https://github.com/gristlabs/grist-core/blob/main/sandbox/grist/predicate_formula.py#L18
-/** raw nodes (aclFormulaParsed) **/
-type UnaryNodeType =
-    | "Not"
-    | "Const"
-    | "Name"
-    | "Attr"
-    | "Comment";
-
-const UNARY_NODE_TYPES = new Set<string>(["Not", "Const", "Name", "Attr", "Comment"]);
-
-type BinaryNodeType =
-    "Add"
-    | "Sub"
-    | "Mult"
-    | "Div"
-    | "Mod"
-    | "Eq"
-    | "NotEq"
-    | "Lt"
-    | "LtE"
-    | "Gt"
-    | "GtE"
-    | "Is"
-    | "IsNot"
-    | "In"
-    | "NotIn";
-
-const BINARY_NODE_TYPES = new Set<string>(["Add", "Sub", "Mult", "Div", "Mod", "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "Is", "IsNot", "In", "NotIn"]);
-
-type NaryNodeType =
-    "And"
-    | "Or"
-    | "List";
-
-const NARY_NODE_TYPES = new Set<string>(["And", "Or", "List"]);
-
-type NodeType = UnaryNodeType | BinaryNodeType | NaryNodeType;
-const NODE_TYPES = new Set<string>([...UNARY_NODE_TYPES, ...BINARY_NODE_TYPES, ...NARY_NODE_TYPES]);
-
-
-function isNodeType(s: unknown): s is NodeType {
-    return typeof s === "string" && NODE_TYPES.has(s);
-}
-
-export class RawNode {
-    nodeType: NodeType;
-    children: Array<RawNodeOrPrimitive>;
-
-    constructor(nodeType: NodeType, children: Array<RawNodeOrPrimitive>) {
-        this.nodeType = nodeType;
-        this.children = children;
-    }
-
-    assertUnary() {
-        if (this.children.length !== 1) {
-            throw new Error(`${this.nodeType} node must have exactly one child`);
-        }
-    }
-
-    assertBinary() {
-        if (this.children.length !== 2) {
-            throw new Error(`${this.nodeType} node must have exactly one child`);
-        }
-    }
-}
-
-type RawNodeOrPrimitive = RawNode | JSONPrimitive;
-
-export class UnaryNode {
-    nodeType: UnaryNodeType;
-    child: NodeOrLeaf;
-
-    constructor(nodeType: UnaryNodeType, child: NodeOrLeaf) {
-        this.nodeType = nodeType;
-        this.child = child;
-    }
-}
-
-export class BinaryNode {
-    nodeType: BinaryNodeType;
-    child1: NodeOrLeaf;
-    child2: NodeOrLeaf;
-
-    constructor(nodeType: BinaryNodeType, child1: NodeOrLeaf, child2: NodeOrLeaf) {
-        this.nodeType = nodeType;
-        this.child1 = child1;
-        this.child2 = child2;
-    }
-}
-
-export class NaryNode {
-    nodeType: NaryNodeType;
-    children: Array<NaryNodeOrLeaf>;
-
-    constructor(nodeType: NaryNodeType, children: Array<NaryNodeOrLeaf>) {
-        this.nodeType = nodeType;
-        this.children = children;
-    }
-}
-
-type Node = UnaryNode | BinaryNode | NaryNode;
-
-/** Everything that is not a And/Or/Not node */
-export interface Leaf {
-    value: string;
-    objDeps: Set<string>;
-    node: RawNodeOrPrimitive; // the underlying node
-}
-
-type NodeOrLeaf = Node | Leaf;
-type NaryNodeOrLeaf = NaryNode | Leaf;
-
-function isLeaf(node: NodeOrLeaf): node is Leaf {
-    return "value" in node;
-}
-
-const LINTER_CODES = {
-    "ACL001": "Missing memo"
-};
-
-type LinterCode = keyof typeof LINTER_CODES;
 
 /** Represents a Grist rule */
 export class ACLRule {
@@ -180,39 +76,6 @@ export class ACLRule {
     }
 }
 
-/** Represents an atomic rule */
-export class AtomicRule {
-    resource: OneColResource;
-    node: NaryNodeOrLeaf;
-    permission: Permission;
-    memo: string;
-    pos: number;
-    linterCodes: string[];
-
-    constructor(resource: OneColResource, node: NaryNodeOrLeaf, permission: Permission, memo: string, pos: number, linterCodes: string[] = []) {
-        this.resource = resource;
-        this.node = node;
-        this.permission = permission;
-        this.memo = memo;
-        this.pos = pos;
-        this.linterCodes = linterCodes;
-    }
-
-    static compare(a: AtomicRule, b: AtomicRule): number {
-        const cmpTable = OneColResource.compareTable(a.resource.tableId, b.resource.tableId);
-        if (cmpTable !== 0) {
-            return cmpTable;
-        }
-
-        const cmpCol = OneColResource.compareCol(a.resource.colId, b.resource.colId);
-        if (cmpCol !== 0) {
-            return cmpCol;
-        }
-
-        return 0;
-    }
-}
-
 
 export class Resource {
     tableId: string;
@@ -221,74 +84,6 @@ export class Resource {
     constructor(tableId: string, colIds: string[]) {
         this.tableId = tableId;
         this.colIds = colIds;
-    }
-}
-
-export class OneColResource {
-    tableId: string;
-    colId: string;
-
-    constructor(tableId: string, colId: string) {
-        this.tableId = tableId;
-        this.colId = colId;
-    }
-
-    static compareTable(a: string, b: string): number {
-        return this.#compare(a, b);
-    }
-
-    static compareCol(a: string, b: string): number {
-        return this.#compare(a, b);
-    }
-
-    static #compare(a: string, b: string): number {
-        if (a === b) {
-            return 0;
-        }
-        if (b === "*") {  // "*" is always greatest, so a < b
-            return -1;
-        }
-        if (a === "*") {   // "*" is always greatest, so a > b
-            return 1;
-        }
-        return a < b ? -1 : 1;
-    }
-}
-
-export class Permission {
-    private static pool = new Map<CrudLitteral, Map<boolean, Permission>>();
-    readonly code: CrudLitteral;
-    readonly value: boolean;
-
-    private constructor(code: CrudLitteral, value: boolean) {
-        this.code = code;
-        this.value = value;
-    }
-
-    static of(code: CrudLitteral, value: boolean): Permission {
-        let instanceByValue = this.pool.get(code);
-        if (instanceByValue === undefined) {
-            instanceByValue = new Map<boolean, Permission>();
-            this.pool.set(code, instanceByValue);
-        }
-
-        let instance = instanceByValue.get(value);
-        if (instance === undefined) {
-            instance = new Permission(code, value);
-            instanceByValue.set(value, instance);
-        }
-        return instance;
-    }
-
-    static cmp(p1: Permission, p2: Permission) {
-        const compareStrings = new Intl.Collator().compare;
-        const compareBooleans = (a: boolean, b: boolean) => Number(a) - Number(b);
-        let c = compareStrings(p1.code, p2.code);
-        if (c == 0) {
-            return compareBooleans(p1.value, p2.value);
-        } else {
-            return c;
-        }
     }
 }
 
@@ -389,7 +184,7 @@ export class RawNodeFactory {
 
 export class NodeCleaner {
     /**
-     * Cleans a node. Applies expand then reduce.
+     * Cleans a node. Applies "expand" then "reduce".
      */
     cleanNode(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
         const expanded = this.expand(node);
@@ -482,14 +277,6 @@ export class NodeCleaner {
     }
 }
 
-
-type CrudLitteral = "C" | "R" | "U" | "D" | "S";
-
-function isCrudLitteral(ch: string): ch is CrudLitteral {
-    return ["C", "R", "U", "D", "S"].includes(ch);
-}
-
-
 export class RawACLRuleProcessor {
     private resourceById: Map<number, Resource>;
     private translator: LeafTranslator;
@@ -552,7 +339,8 @@ export class RawACLRuleProcessor {
 
 export class RulesAtomizer {
     atomizeRules(rules: ACLRule[]) {
-        return rules.flatMap(rule => this.atomizeRule(rule));
+        const atomicRules = rules.flatMap(rule => this.atomizeRule(rule));
+        return atomicRules.sort(AtomicRule.compare);
     }
 
     atomizeRule(aclRule: ACLRule): AtomicRule[] {
@@ -561,22 +349,27 @@ export class RulesAtomizer {
             // each node Or is split into several rules
             const result: AtomicRule[] = [];
             for (const child of finalNode.children) {
-                result.push(...this.#toAtomic(aclRule, child));
+                result.push(...this.#toAtomic(aclRule, child as FinalNodeOrLeaf));
             }
             return result;
         } else {
-            return this.#toAtomic(aclRule, finalNode);
+            if (isLeaf(finalNode) || (finalNode instanceof NaryNode && finalNode.nodeType === "And")) {
+                return this.#toAtomic(aclRule, finalNode as unknown as FinalNodeOrLeaf);
+            } else {
+                throw new Error(`${finalNode}`);
+            }
         }
     }
 
-    #toAtomic(aclRule: ACLRule, child: NaryNode | Leaf): AtomicRule[] {
+    #toAtomic(aclRule: ACLRule, node: FinalNodeOrLeaf): AtomicRule[] {
+        const helper = new NodeHelper();
+        let {users, recs} = helper.findUsersAndRecs(node);
+
         const result: AtomicRule[] = [];
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                result.push(new AtomicRule(
-                    resource, child, permission, aclRule.memo, aclRule.pos, [...aclRule.linterCodes]
-                ));
+                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.pos, [...aclRule.linterCodes]));
             }
         }
         return result;
@@ -746,76 +539,39 @@ export class LeafTranslator {
     }
 }
 
-export class AtomicRulesHelper {
-    hasRecOrNewRec(node: NaryNodeOrLeaf): { hasRec: boolean; hasNewRec: boolean } {
-        let hasRec = false;
-        let hasNewRec = false;
-
-        const walk = (node: NaryNodeOrLeaf): void => {
-            if (isLeaf(node)) {
-                if (node.objDeps.has("rec")) {
-                    hasRec = true;
-                } else if (node.objDeps.has("newRec")) {
-                    hasNewRec = true;
-                }
-                return;
-            }
-
-            // n is a Node (type "And" ou "Or")
-            for (const child of node.children) {
-                walk(child);
-            }
-        };
-
-        walk(node);
-
-        return {hasRec: hasRec, hasNewRec: hasNewRec};
-    }
-
+export class NodeHelper {
     /**
      * Search for users (`user.*`) and records (`rec.*` ou `newRec.*`)
      *
      * Returns two arrays `[recExpressions, userExpressions]`
      */
-    findUsersAndRecs(node: NaryNodeOrLeaf): { recs: string[]; users: string[] } {
-        const users: Set<string> = new Set();
-        const recs: Set<string> = new Set();
+    findUsersAndRecs(node: FinalNodeOrLeaf): { users: Leaf[], recs: Leaf[] } {
+        const users: Set<Leaf> = new Set();
+        const recs: Set<Leaf> = new Set();
 
-        const walk = (node: NaryNodeOrLeaf): void => {
-            if (isLeaf(node)) {
-                if (node.objDeps.has("rec") || node.objDeps.has("newRec")) {
-                    recs.add(node.value);
-                } else if (node.objDeps.has("user")) {
-                    users.add(node.value);
-                } else {
-                    recs.add(node.value);
-                }
-                return;
+        function walkLeaf(leaf: Leaf) {
+            if (leaf.objDeps.has("rec") || leaf.objDeps.has("newRec")) {
+                recs.add(leaf);
+            } else if (leaf.objDeps.has("user")) {
+                users.add(leaf);
+            } else if (leaf.value !== "") {
+                recs.add(leaf);
             }
+        }
 
-            // n is a Node (type "And" ou "Or")
+        if (isLeaf(node)) {
+            walkLeaf(node);
+        } else {
             for (const child of node.children) {
-                walk(child);
+                walkLeaf(child);
             }
-        };
-
-        walk(node);
-
-        // If np dependency, joker "*"
-        if (users.size === 0) {
-            users.add("*");
         }
-        if (recs.size === 0) {
-            recs.add("*");
-        }
-
-        return {recs: Array.from(recs).sort(), users: Array.from(users).sort()};
+        return {users: Array.from(users).sort(), recs: Array.from(recs).sort()};
     }
 }
 
 export class RulesLinter {
     lintRulesInPlace(rules: ACLRule[]) {
-        const helper = new AtomicRulesHelper();
         for (const rule of rules) {
             this.lintRuleInPlace(rule);
         }
@@ -826,27 +582,28 @@ export class RulesLinter {
             rule.linterCodes.push("ACL001"); // missing memo
         }
     }
+
+    lintAtomicRulesInPlace(rules: AtomicRule[]) {
+        for (const rule of rules) {
+            this.lintAtomicRuleInPlace(rule);
+        }
+    }
+
+    lintAtomicRuleInPlace(rule: AtomicRule) {
+        const users = rule.users;
+        if (users.length === 0 && rule.permission.value) {
+            rule.linterCodes.push("ACL201");
+        }
+    }
 }
 
 const ALLOWED = "✅";
 const FORBIDDEN = "❌";
 
 export class RowsFactory {
-    /** Create rows */
-    createRows(rawResources: RawResource[], rawRules: RawACLRule[]) {
-        const helper = new AtomicRulesHelper();
-        const resourceById = this.#buildResourcesById(rawResources);
-
-        // Transform raw rules
-        const processor = RawACLRuleProcessor.create(resourceById);
-        const rules = processor.processRawRules(rawRules);
-        new RulesLinter().lintRulesInPlace(rules);
-
-        const atomicRules = new RulesAtomizer().atomizeRules(rules);
-
-
-        // Generate CSV
+    atomicRulesToCSVRows(atomicRules: AtomicRule[]): string[][] {
         const rows: string[][] = [];
+
         const header = [
             "N",
             "User",
@@ -862,39 +619,48 @@ export class RowsFactory {
 
         let n = 0;
         for (const rule of atomicRules) {
-            const {recs, users} = helper.findUsersAndRecs(rule.node);
-            const usersExpression = users.join(" and ") || "*";
-            const recExpression = recs.join(" and ") || "*";
-
-            const operation = OPERATION_BY_CODE[rule.permission.code];
             n += 1;
-            rows.push([
-                n.toString(),
-                usersExpression,
-                operation ?? "",
-                rule.resource.tableId,
-                rule.resource.colId,
-                recExpression,
-                rule.permission.value ? ALLOWED : FORBIDDEN,
-                rule.memo,
-                rule.linterCodes.join(", ")
-            ]);
+            let row = this.atomicRuleToRow(rule, n);
+            rows.push(row);
         }
         return rows;
     }
 
-    #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
-        const resourceById = new Map<number, Resource>();
-        for (const rawResource of rawResources) {
-            const resource = new Resource(rawResource.tableId, rawResource.colIds.split(","));
-            resourceById.set(rawResource.id, resource);
+    private atomicRuleToRow(rule: AtomicRule, n: number) {
+        const usersExpression = this.toExpression(rule.users);
+        const recExpression = this.toExpression(rule.recs);
+
+        const operation = OPERATION_BY_CODE[rule.permission.code];
+        return [
+            n.toString(),
+            usersExpression,
+            operation ?? "",
+            rule.resource.tableId,
+            rule.resource.colId,
+            recExpression,
+            rule.permission.value ? ALLOWED : FORBIDDEN,
+            rule.memo,
+            rule.linterCodes.join(" ")
+        ];
+    }
+
+    private toExpression(leaves: Leaf[]) {
+        if (leaves.length > 0) {
+            return leaves.map((leaf) => leaf.value).join(" and ");
+        } else {
+            return "*";
         }
-        return resourceById;
     }
 }
 
-export class RulesExporter {
-    async buildRows(docApi: grist.GristDocAPI) {
+export class RulesFactory {
+    async createAtomicRules(docApi: grist.GristDocAPI): Promise<AtomicRule[]> {
+        const rawResources = await this.readRawResources(docApi);
+        const rawRules = await this.readRawRules(docApi);
+        return this.createRules(rawResources, rawRules);
+    }
+
+    async readRawResources(docApi: grist.GristDocAPI) {
         const resourceTable = await docApi.fetchTable("_grist_ACLResources");
         const rawResources: RawResource[] = [];
         resourceTable.id.forEach((id: number, index: number) => {
@@ -905,7 +671,10 @@ export class RulesExporter {
             };
             rawResources.push(resource);
         });
+        return rawResources;
+    }
 
+    async readRawRules(docApi: grist.GristDocAPI) {
         const rulesTable = await docApi.fetchTable("_grist_ACLRules");
         const rawRules: RawACLRule[] = [];
         rulesTable.id.forEach((_id: number, index: number) => {
@@ -925,9 +694,39 @@ export class RulesExporter {
             };
             rawRules.push(rawRule);
         });
+        return rawRules;
+    }
 
+    createRules(rawResources: RawResource[], rawRules: RawACLRule[]) {
+        const resourceById = this.#buildResourcesById(rawResources);
+
+        // Transform raw rules
+        const processor = RawACLRuleProcessor.create(resourceById);
+
+        const linter = new RulesLinter();
+        const rules = processor.processRawRules(rawRules);
+        linter.lintRulesInPlace(rules);
+
+        const atomicRules = new RulesAtomizer().atomizeRules(rules);
+        linter.lintAtomicRulesInPlace(atomicRules);
+        return atomicRules;
+    }
+
+    #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
+        const resourceById = new Map<number, Resource>();
+        for (const rawResource of rawResources) {
+            const resource = new Resource(rawResource.tableId, rawResource.colIds.split(","));
+            resourceById.set(rawResource.id, resource);
+        }
+        return resourceById;
+    }
+}
+
+export class RulesExporter {
+    async buildRows(docApi: grist.GristDocAPI): Promise<string[][]> {
+        const atomicRules = await new RulesFactory().createAtomicRules(docApi);
         const rowsFactory = new RowsFactory();
-        return rowsFactory.createRows(rawResources, rawRules);
+        return rowsFactory.atomicRulesToCSVRows(atomicRules);
     }
 
     async #generateDocument(rows: any[][]): Promise<Uint8Array<ArrayBufferLike>> {
@@ -977,3 +776,5 @@ export async function exportRules(rows: string[][]) {
     const exporter = new RulesExporter();
     await exporter.downloadDocument(rows, "atomic_rules.ods")
 }
+
+export {GARHTMLPageHandler}

@@ -1,5 +1,6 @@
-import {LeafTranslator, NaryNode, RawNode} from "../src/grist-atomic-rules";
+import {LeafTranslator} from "../src/grist-atomic-rules";
 import {expect} from "earl";
+import {NaryNode, RawNode} from "../src/garules-common";
 
 describe("LeafTranslator", () => {
     const translator = new LeafTranslator();

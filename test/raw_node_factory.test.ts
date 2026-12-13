@@ -1,6 +1,7 @@
-import {RawNode, RawNodeFactory} from "../src/grist-atomic-rules";
+import {RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
+import {RawNode} from "../src/garules-common";
 
 describe("RawNode", () => {
     it("Validates child counts on unary and binary assertions (error)", () => {
