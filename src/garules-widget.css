@@ -1,0 +1,137 @@
+body {
+    background-color: var(--grist-theme-bg-default, #ffffff);
+    color: var(--grist-theme-text, #111827);
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 16px;
+}
+
+#status {
+    font-size: 0.9rem;
+    color: #666;
+    margin-bottom: 12px;
+}
+
+.nice-btn {
+    background-color: #2563eb; /* Modern blue */
+    color: white;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+/* Darkens slightly when hovered */
+.nice-btn:hover {
+    background-color: #1d4ed8;
+}
+
+/* Presses down slightly when clicked */
+.nice-btn:active {
+    transform: scale(0.98);
+}
+
+.table-container {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #ddd;
+}
+
+table {
+    table-layout: fixed;
+    border-collapse: collapse;
+    width: 100%; min-width: 141em;
+    font-family: system-ui, sans-serif;
+}
+
+th, td {
+    border: 1px solid #d0d7de;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: break-word;
+    border-bottom: 1px solid #eee;
+}
+
+th {
+    background: var(--grist-theme-table-header-bg, #f6f8fa);
+    vertical-align: top;
+}
+
+.col-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.filter {
+    position: relative;
+}
+
+.filter summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 2px 6px;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+    background: var(--grist-theme-bg-default, #ffffff);
+    font-size: 12px;
+    font-weight: 500;
+    user-select: none;
+}
+
+.filter summary::-webkit-details-marker {
+    display: none;
+}
+
+.filter[data-active="true"] summary {
+    border-color: #0969da;
+    color: #0969da;
+}
+
+.menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 10;
+    min-width: 170px;
+    max-height: 220px;
+    overflow: auto;
+    background: var(--grist-theme-bg-default, #ffffff);
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    padding: 8px;
+    box-shadow: 0 8px 24px rgba(140, 149, 159, 0.2);
+    font-weight: 400;
+}
+
+.menu-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+}
+
+.menu label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 0;
+    cursor: pointer;
+}
+
+.menu label:has(input:disabled) {
+    color: #57606a;
+    cursor: not-allowed;
+}
+
+tr[hidden] {
+    display: none;
+}

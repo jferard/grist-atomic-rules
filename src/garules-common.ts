@@ -251,3 +251,5 @@ export class AtomicRule {
     }
 }
 
+export const ALLOWED = "✅";
+export const FORBIDDEN = "❌";

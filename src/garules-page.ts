@@ -1,15 +1,15 @@
-import {AtomicRule, compareStrings} from "./garules-common";
-import {RowsFactory} from "./grist-atomic-rules";
+import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN} from "./garules-common";
+import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME, RowsFactory} from "./grist-atomic-rules";
 
 type Filters = {
-    user: ColumnFilter,
-    action: ColumnFilter,
-    table: ColumnFilter,
-    column: ColumnFilter,
-    expression: ColumnFilter,
-    status: ColumnFilter,
-    memo: ColumnFilter,
-    linter: ColumnFilter,
+    user: ColumnFilter<string>,
+    action: ColumnFilter<CrudLitteral>,
+    table: ColumnFilter<string>,
+    column: ColumnFilter<string>,
+    expression: ColumnFilter<string>,
+    status: ColumnFilter<boolean>,
+    memo: ColumnFilter<string>,
+    linter: ColumnFilter<string>,
 }
 
 type ColName = "user"
@@ -21,11 +21,17 @@ type ColName = "user"
     | "memo"
     | "linter"
 
-type ColumnFilter = {
-    values: string[];
-    chosen: Set<string>;
-    locked: Set<string>;
+type BaseColumnFilter<T> = {
+    values: T[];
+    chosen: Set<T>;
+    locked: Set<T>;
 }
+
+type ColumnFilter<T> = BaseColumnFilter<T> & {
+    toString: (value: T) => string;
+    fromString: (s: string) => T;
+}
+
 
 export class GARHTMLPageHandler {
     private doc: HTMLDocument;
@@ -83,48 +89,179 @@ export class GARHTMLPageHandler {
 
     addFilters() {
         this.table.querySelectorAll("thead th[data-filter]").forEach((th) => {
-            this.buildFilter(th as HTMLTableCellElement);
+            this.addFilter(th as HTMLTableCellElement);
         });
         this.applyFilters();
     }
 
-    buildFilter(th: HTMLTableCellElement) {
-        switch (th.dataset.filter) {
+    addFilter(th: HTMLTableCellElement) {
+        // called once
+        switch (th.dataset.filter as ColName) {
             case "user":
-                this.buildUserFilter(th);
+                this.addUserFilter(th);
                 break;
             case "action":
-                // this.buildActionFilter(th);
+                this.addActionFilter(th);
                 break;
-            case "permission":
-                // this.builderPermissionFilter(th);
+            case "table":
+                this.addTableFilter(th);
+                break;
+            case "column":
+                this.addColumnFilter(th);
+                break;
+            case "expression":
+                this.addExpressionFilter(th);
+                break;
+            case "status":
+                this.addStatusFilter(th);
+                break;
+            case "memo":
+                this.addMemoFilter(th);
+                break;
+            case "linter":
+                this.addLinterFilter(th);
                 break;
             default:
                 break;
         }
     }
 
-    buildUserFilter(th: HTMLTableCellElement) {
-        // called once
-        const valuesSet = new Set<string>();
-        this.atomicRules.forEach((atomicRule) => {
-            const users = atomicRule.users;
-            users.forEach((leaf) => { valuesSet.add(leaf.value)} );
-        });
-        const values = [...valuesSet].sort(compareStrings);
-
+    addUserFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.users.map((leaf) => leaf.value);
         const locked = new Set<string>(["*"]);
-        const chosen = new Set<string>([...values, "*"]);
-        const userFilter: ColumnFilter = {
-            values: values,
-            chosen: chosen,
-            locked: locked,
+        const baseFilter = this.#buildAnyFilter(func, locked, "*");
+        const anyFilter = {
+            ...baseFilter,
+            toString: (v: string) => v,
+            fromString: (v: string) => v
         };
-        this.filters.user = userFilter;
-        this.addElements(th, userFilter);
+        this.filters.user = anyFilter;
+        this.addElements(th, anyFilter);
     }
 
-    addElements(th: HTMLTableCellElement, columnFilter: ColumnFilter) {
+    addActionFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.permission.code;
+        const locked = new Set<CrudLitteral>();
+        const baseFilter = this.#buildStdFilter(func, locked);
+        const stdFilter = {
+            ...baseFilter,
+            toString: (v: CrudLitteral) => NAME_BY_PERMISSION_CODE[v],
+            fromString: (v: string) => PERMISSION_CODE_BY_NAME[v]
+        };
+        this.filters.action = stdFilter;
+        this.addElements(th, stdFilter);
+    }
+
+    addTableFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.resource.tableId;
+        const locked = new Set<string>(["*"]);
+        const baseFilter = this.#buildStdFilter(func, locked);
+        const stdFilter = {
+            ...baseFilter,
+            toString: (v: string) => v,
+            fromString: (v: string) => v
+        };
+        this.filters.table = stdFilter;
+        this.addElements(th, stdFilter);
+    }
+
+    addColumnFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.resource.colId;
+        const locked = new Set<string>(["*"]);
+        const baseFilter = this.#buildStdFilter(func, locked);
+        const stdFilter = {
+            ...baseFilter,
+            toString: (v: string) => v,
+            fromString: (v: string) => v
+        };
+        this.filters.column = stdFilter;
+        this.addElements(th, stdFilter);
+    }
+
+    addExpressionFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.recs.map((leaf) => leaf.value);
+        const locked = new Set<string>(["*"]);
+        const baseFilter = this.#buildAnyFilter(func, locked, "*");
+        const anyFilter = {
+            ...baseFilter,
+            toString: (v: string) => v,
+            fromString: (v: string) => v
+        };
+        this.filters.expression = anyFilter;
+        this.addElements(th, anyFilter);
+    }
+
+    addStatusFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.permission.value;
+        const locked = new Set<boolean>();
+        const baseFilter = this.#buildStdFilter(func, locked);
+        const stdFilter = {
+            ...baseFilter,
+            toString: (v: boolean) => v ? ALLOWED : FORBIDDEN,
+            fromString: (v: string) => v === ALLOWED,
+        };
+        this.filters.status = stdFilter;
+        this.addElements(th, stdFilter);
+    }
+
+    addMemoFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.memo;
+        const locked = new Set<string>();
+        const baseFilter = this.#buildStdFilter(func, locked);
+        const stdFilter = {
+            ...baseFilter,
+            toString: (v: string) => v,
+            fromString: (v: string) => v
+        };
+        this.filters.memo = stdFilter;
+        this.addElements(th, stdFilter);
+    }
+
+    addLinterFilter(th: HTMLTableCellElement) {
+        const func = (atomicRule: AtomicRule) => atomicRule.linterCodes;
+        const locked = new Set<string>();
+        const baseFilter = this.#buildAnyFilter(func, locked, "");
+        const anyFilter = {
+            ...baseFilter,
+            toString: (v: string) => v,
+            fromString: (v: string) => v
+        };
+        this.filters.linter = anyFilter;
+        this.addElements(th, anyFilter);
+    }
+
+    #buildAnyFilter<T>(func: (atomicRule: AtomicRule) => T[], locked: Set<T>, empty?: T): BaseColumnFilter<T> {
+        const valuesSet = new Set<T>();
+        if (empty !== undefined) {
+            valuesSet.add(empty);
+        }
+        this.atomicRules.forEach((atomicRule) => {
+            func(atomicRule).forEach((v) => {
+                valuesSet.add(v)
+            });
+        });
+        const values = [...valuesSet].sort();
+        return {
+            values: values,
+            chosen: valuesSet,
+            locked: locked,
+        };
+    }
+    #buildStdFilter<T>(func: (atomicRule: AtomicRule) => T, locked: Set<T>) {
+        const valuesSet = new Set<T>();
+        this.atomicRules.forEach((atomicRule) => {
+            valuesSet.add(func(atomicRule));
+        });
+        const values = [...valuesSet].sort();
+        const stdFilter: BaseColumnFilter<T> = {
+            values: values,
+            chosen: valuesSet,
+            locked: locked,
+        };
+        return stdFilter;
+    }
+
+    addElements<T>(th: HTMLTableCellElement, columnFilter: ColumnFilter<T>) {
         const wrap = this.doc.createElement("div");
         wrap.className = "col-head";
         wrap.append(th.textContent.trim());
@@ -156,10 +293,16 @@ export class GARHTMLPageHandler {
         /** Sync the badge */
         function syncBadge(){
             const count = columnFilter.chosen.size;
-            if (count > 0) {
-                summary.textContent = `Filter (${count})`;
-            } else {
-                summary.textContent = "Filter";
+            const total = columnFilter.values.length;
+            switch (count) {
+                case 0:
+                    summary.textContent = "Nothing";
+                    break;
+                case total:
+                    summary.textContent = "All";
+                    break;
+                default:
+                    summary.textContent = `${count}/${total}`;
             }
             details.dataset.active = String(count);
         }
@@ -172,8 +315,8 @@ export class GARHTMLPageHandler {
 
             const input = doc.createElement("input");
             input.type = "checkbox";
-            input.value = val;
-            input.checked = true; // isLocked
+            input.value = columnFilter.toString(val);
+            input.checked = true;
             input.disabled = isLocked;
             input.addEventListener("change", () => {
                 if (isLocked) {
@@ -186,7 +329,7 @@ export class GARHTMLPageHandler {
             });
 
             const label = doc.createElement("label");
-            label.append(input, val);
+            label.append(input, columnFilter.toString(val));
             menu.append(label);
             return input;
         });
@@ -196,7 +339,7 @@ export class GARHTMLPageHandler {
             columnFilter.chosen.clear();
             for (const cb of checkboxes) {
                 cb.checked = true;
-                columnFilter.chosen.add(cb.value);
+                columnFilter.chosen.add(columnFilter.fromString(cb.value));
             }
             syncBadge();
             handler.applyFilters();
@@ -205,10 +348,11 @@ export class GARHTMLPageHandler {
         clearBtn.addEventListener("click", () => {
             columnFilter.chosen.clear();
             for (const cb of checkboxes) {
-                const keep = columnFilter.locked.has(cb.value);
+                let value = columnFilter.fromString(cb.value);
+                const keep = columnFilter.locked.has(value);
                 cb.checked = keep;
                 if (keep) {
-                    columnFilter.chosen.add(cb.value);
+                    columnFilter.chosen.add(value);
                 }
             }
             syncBadge();
@@ -227,6 +371,7 @@ export class GARHTMLPageHandler {
         this.atomicRules.forEach((rule, index) => {
             const htmlRow = htmlRows[index];
             const visible = rulesMatcher.match(rule);
+            console.error("VISIBLE", visible);
             htmlRow.hidden = !visible;
         });
     }
@@ -242,12 +387,82 @@ class RulesMatcher {
     match(rule: AtomicRule): boolean {
         const userFilter = this.filters.user;
         if (userFilter !== undefined) {
-            console.log(userFilter);
             let users = rule.users.map((u) => u.value);
-            console.log([...userFilter.chosen], users);
-            let m = users.some((u) => userFilter.chosen.has(u));
+            if (users.length === 0) {
+                if (!userFilter.chosen.has("*")) {
+                    console.error("Decision user");
+                    return false;
+                }
+            } else if (!users.some((u) => userFilter.chosen.has(u))) {
+                    console.error("Decision user");
+                    return false;
+            }
+        }
+        const actionFilter = this.filters.action;
+        if (actionFilter !== undefined) {
+            let m = actionFilter.chosen.has(rule.permission.code);
             if (!m) {
+                console.error("Decision action");
                 return false;
+            }
+        }
+        const tableFilter = this.filters.table;
+        if (tableFilter !== undefined) {
+            let m = tableFilter.chosen.has(rule.resource.tableId);
+            if (!m) {
+                console.error("Decision table");
+                return false;
+            }
+        }
+        const columnFilter = this.filters.column;
+        if (columnFilter !== undefined) {
+            let m = columnFilter.chosen.has(rule.resource.colId);
+            if (!m) {
+                console.error("Decision column");
+                return false;
+            }
+        }
+        const expressionFilter = this.filters.expression;
+        if (expressionFilter !== undefined) {
+            let recs = rule.recs.map((u) => u.value);
+            if (recs.length === 0) {
+                if (!expressionFilter.chosen.has("*")) {
+                    console.error("Decision expression");
+                    return false;
+                }
+            } else if (!recs.some((r) => expressionFilter.chosen.has(r))) {
+                console.error("Decision expression");
+                return false;
+            }
+        }
+        const statusFilter = this.filters.status;
+        if (statusFilter !== undefined) {
+            let m = statusFilter.chosen.has(rule.permission.value);
+            if (!m) {
+                console.error("Decision status");
+                return false;
+            }
+        }
+        const memoFilter = this.filters.memo;
+        if (memoFilter !== undefined) {
+            let m = memoFilter.chosen.has(rule.memo);
+            if (!m) {
+                console.error("Decision memo");
+                return false;
+            }
+        }
+        const linterFilter = this.filters.linter;
+        if (linterFilter !== undefined) {
+            if (rule.linterCodes.length === 0) {
+                if (!linterFilter.chosen.has("")) {
+                    console.error("Decision linter");
+                    return false;
+                }
+            } else {
+                if (!rule.linterCodes.some((u) => linterFilter.chosen.has(u))) {
+                    console.error("Decision linter");
+                    return false;
+                }
             }
         }
 

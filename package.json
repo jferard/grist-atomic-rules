@@ -27,7 +27,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && esbuild src/grist-atomic-rules.ts --bundle --minify --format=iife --global-name=garules --sourcemap --outfile=dist/grist_rules.js",
-    "copy": "cp src/garules-widget.html dist/index.html",
+    "copy": "cp src/garules-widget.html dist/index.html && cp src/garules-widget.css dist/garules-widget.css",
     "build:copy": "npm run build && npm run copy",
     "build:run": "npm run build:copy && cd dist && python3 -m http.server",
     "test": "mocha",

@@ -16,9 +16,10 @@
 import {OdsDocument} from "odf-kit";
 import {GARHTMLPageHandler} from "./garules-page";
 import {
+    ALLOWED,
     AtomicRule,
     CrudLitteral,
-    FinalNodeOrLeaf,
+    FinalNodeOrLeaf, FORBIDDEN,
     isCrudLitteral,
     isLeaf,
     isNodeType,
@@ -149,13 +150,22 @@ const DEFAULT_ACL_RULES: ACLRule[] = [
 export const RESERVED_NAMES = new Set<string>(["user", "rec", "newRec", "choice"]);
 
 /** Mapping right code → label */
-export const OPERATION_BY_CODE: Record<CrudLitteral, string> = {
+export const NAME_BY_PERMISSION_CODE: Record<CrudLitteral, string> = {
     C: "Create",
     R: "Read",
     U: "Update",
     D: "Delete",
     S: "Structure",
 };
+
+export const PERMISSION_CODE_BY_NAME: Record<string, CrudLitteral> = {
+    Create: "C",
+    Read: "R",
+    Update: "U",
+    Delete: "D",
+    Structure: "S",
+};
+
 
 export class RawNodeFactory {
     /**
@@ -597,9 +607,6 @@ export class RulesLinter {
     }
 }
 
-const ALLOWED = "✅";
-const FORBIDDEN = "❌";
-
 export class RowsFactory {
     atomicRulesToCSVRows(atomicRules: AtomicRule[]): string[][] {
         const rows: string[][] = [];
@@ -630,7 +637,7 @@ export class RowsFactory {
         const usersExpression = this.toExpression(rule.users);
         const recExpression = this.toExpression(rule.recs);
 
-        const operation = OPERATION_BY_CODE[rule.permission.code];
+        const operation = NAME_BY_PERMISSION_CODE[rule.permission.code];
         return [
             n.toString(),
             usersExpression,
