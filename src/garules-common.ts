@@ -9,6 +9,10 @@ export const LINTER_CODES: Record<string, string> = {
     "ACL201": "Permission allowed to *",
     "ACL202": "R/D: name 'newRec' is not defined",
     "ACL203": "U: checks 'newRec' but not 'rec'",
+    "ACL204": "Unnecessary rule: a more generic rule exists (col *)" ,
+    "ACL205": "Unnecessary rule: a more generic rule exists (table *)",
+    "ACL206": "Unnecessary rule: an identical rule exists",
+    "ACL207": "Unnecessary rule: an opposite rule exists",
 };
 
 export type LinterCode = keyof typeof LINTER_CODES;

@@ -107,9 +107,9 @@ describe("LeafTranslator", () => {
         const node = new RawNode("Not", [new RawNode("Eq", [aNode, bNode])]);
 
         expect(translator.replaceLeaves(node)).toEqual({
-            value: "not a == b",
+            value: "a != b",
             objDeps: new Set(),
-            node: node
+            node: new RawNode("NotEq", [aNode, bNode])
         });
     });
 
@@ -238,6 +238,15 @@ describe("LeafTranslator", () => {
             value: "not true",
             objDeps: new Set(),
             node: notPrimitive
+        });
+    });
+
+    it("Translates Not Eq to Not Eq<=", () => {
+        const notEq = new RawNode("Not", [new RawNode("Eq", [new RawNode("Const", [1]), new RawNode("Const", [2])])]);
+        expect(translator.replaceLeaves(notEq)).toEqual({
+            value: "1 != 2",
+            objDeps: new Set(),
+            node: new RawNode("NotEq", [new RawNode("Const", [1]), new RawNode("Const", [2])])
         });
     });
 });
