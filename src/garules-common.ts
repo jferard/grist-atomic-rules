@@ -3,12 +3,12 @@ export type JSONType = JSONPrimitive | JSONType[] | { [key: string]: JSONType };
 
 export const compareStrings = new Intl.Collator().compare;
 
-const LINTER_CODES = {
+export const LINTER_CODES: Record<string, string> = {
     "ACL001": "Missing memo",
-    "ACL101": "rec with C",
+    "ACL101": "C: use 'newRec', not 'rec'",
     "ACL201": "Permission allowed to *",
-    "ACL202": "newRec with R or D",
-    "ACL203": "U with newRec but not rec",
+    "ACL202": "R/D: name 'newRec' is not defined",
+    "ACL203": "U: checks 'newRec' but not 'rec'",
 };
 
 export type LinterCode = keyof typeof LINTER_CODES;

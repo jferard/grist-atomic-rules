@@ -1,4 +1,4 @@
-import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN} from "./garules-common";
+import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, LINTER_CODES} from "./garules-common";
 import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME, RowsFactory} from "./grist-atomic-rules";
 
 type Filters = {
@@ -74,16 +74,44 @@ export class GARHTMLPageHandler {
         const template = this.doc.getElementById('acl-row-tpl') as HTMLTemplateElement;
 
         const children: HTMLTableRowElement[] = [];
-        for (let row of rowsWithHeader.slice(1)) {
+        this.atomicRules.forEach((rule) => {
             const clone = template.content.cloneNode(true) as HTMLTableRowElement;
-            ["user", "action", "table", "column", "expression", "status", "memo", "linter"].forEach(
-                (key, index) => {
-                    const cell = clone.querySelector(`[data-field="${key}"]`) as HTMLTableCellElement;
-                    cell.textContent = row[index + 1];
+
+            const usersCell = clone.querySelector(`[data-field="user"]`) as HTMLTableCellElement;
+            usersCell.textContent = RowsFactory.toExpression(rule.users);
+
+            const actionsCell = clone.querySelector(`[data-field="action"]`) as HTMLTableCellElement;
+            actionsCell.textContent = NAME_BY_PERMISSION_CODE[rule.permission.code];
+
+            const tableCell = clone.querySelector(`[data-field="table"]`) as HTMLTableCellElement;
+            tableCell.textContent = rule.resource.tableId;
+
+            const columnCell = clone.querySelector(`[data-field="column"]`) as HTMLTableCellElement;
+            columnCell.textContent = rule.resource.colId;
+
+            const expressionCell = clone.querySelector(`[data-field="expression"]`) as HTMLTableCellElement;
+            expressionCell.textContent = RowsFactory.toExpression(rule.recs);
+
+            const statusCell = clone.querySelector(`[data-field="status"]`) as HTMLTableCellElement;
+            statusCell.textContent = rule.permission.value ? ALLOWED : FORBIDDEN;
+
+            const memoCell = clone.querySelector(`[data-field="memo"]`) as HTMLTableCellElement;
+            memoCell.textContent = rule.memo;
+
+            const linterCell = clone.querySelector(`[data-field="linter"]`) as HTMLTableCellElement;
+            rule.linterCodes.forEach((code, index) => {
+                const span = document.createElement('span');
+                span.className = 'hover-item';
+                span.textContent = code;
+                span.dataset.tip = LINTER_CODES[code];
+                linterCell.appendChild(span);
+                if (index < rule.linterCodes.length - 1) {
+                    linterCell.appendChild(document.createTextNode(' '));
                 }
-            );
+            });
+
             children.push(clone);
-        }
+        });
         this.tableBody.replaceChildren(...children);
     }
 

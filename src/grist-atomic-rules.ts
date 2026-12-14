@@ -649,15 +649,15 @@ export class RowsFactory {
         let n = 0;
         for (const rule of atomicRules) {
             n += 1;
-            let row = this.atomicRuleToRow(rule, n);
+            let row = this.atomicRuleToCSVRow(rule, n);
             rows.push(row);
         }
         return rows;
     }
 
-    private atomicRuleToRow(rule: AtomicRule, n: number) {
-        const usersExpression = this.toExpression(rule.users);
-        const recExpression = this.toExpression(rule.recs);
+    private atomicRuleToCSVRow(rule: AtomicRule, n: number) {
+        const usersExpression = RowsFactory.toExpression(rule.users);
+        const recExpression = RowsFactory.toExpression(rule.recs);
 
         const operation = NAME_BY_PERMISSION_CODE[rule.permission.code];
         return [
@@ -673,7 +673,7 @@ export class RowsFactory {
         ];
     }
 
-    private toExpression(leaves: Leaf[]) {
+    static toExpression(leaves: Leaf[]) {
         if (leaves.length > 0) {
             return leaves.map((leaf) => leaf.value).join(" and ");
         } else {

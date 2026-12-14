@@ -135,3 +135,24 @@ th {
 tr[hidden] {
     display: none;
 }
+
+.hover-item {
+    position: relative;
+    cursor: help;
+    text-decoration: underline dotted;
+}
+
+.hover-item:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: 125%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #333;
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    z-index: 10;
+}
