@@ -5,7 +5,10 @@ export const compareStrings = new Intl.Collator().compare;
 
 const LINTER_CODES = {
     "ACL001": "Missing memo",
+    "ACL101": "rec with C",
     "ACL201": "Permission allowed to *",
+    "ACL202": "newRec with R or D",
+    "ACL203": "U with newRec but not rec",
 };
 
 export type LinterCode = keyof typeof LINTER_CODES;

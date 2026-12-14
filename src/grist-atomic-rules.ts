@@ -604,6 +604,28 @@ export class RulesLinter {
         if (users.length === 0 && rule.permission.value) {
             rule.linterCodes.push("ACL201");
         }
+        switch (rule.permission.code) {
+            case "C":
+                if (rule.recs.some((r) => r.objDeps.has("rec"))) {
+                    rule.linterCodes.push("ACL101");
+                }
+                break;
+            case "R":
+                if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
+                    rule.linterCodes.push("ACL201");
+                }
+                break;
+            case "U":
+                if (rule.recs.some((r) => r.objDeps.has("newRec")) && !rule.recs.some((r) => r.objDeps.has("rec"))) {
+                    rule.linterCodes.push("ACL203");
+                }
+                break;
+            case "D":
+                if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
+                    rule.linterCodes.push("ACL201");
+                }
+                break;
+        }
     }
 }
 
