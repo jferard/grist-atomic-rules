@@ -1,6 +1,6 @@
-import {ACLRule, Resource, RulesLinter} from "../src/grist-atomic-rules";
 import {expect} from "earl";
-import {AtomicRule, Leaf, OneColResource, Permission, RawNode} from "../src/garules-common";
+import {ACLRule, AtomicRule, Leaf, OneColResource, Permission, RawNode, Resource} from "../src/garules-common";
+import {createRulesLinter, RulesLinter} from "../src/garules-lint";
 
 describe("RulesLinter", () => {
     it("Lints a rule", () => {
@@ -13,12 +13,12 @@ describe("RulesLinter", () => {
             1,
         );
 
-        new RulesLinter().lintRuleInPlace(rule);
+        createRulesLinter().lintRulesInPlace([rule]);
         expect(rule.linterCodes).toEqual(new Set(["ACL001"]));
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
-        const linter = new RulesLinter();
+        const linter = createRulesLinter()
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
@@ -40,7 +40,7 @@ describe("RulesLinter", () => {
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
-        const linter = new RulesLinter();
+        const linter = createRulesLinter();
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 

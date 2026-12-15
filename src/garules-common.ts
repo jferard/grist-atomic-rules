@@ -272,3 +272,34 @@ export class AtomicRule {
 
 export const ALLOWED = "✅";
 export const FORBIDDEN = "❌";
+
+/** Represents a Grist rule */
+export class ACLRule {
+    resource: Resource;
+    node: NaryNodeOrLeaf;
+    permissions: Set<Permission>;
+    memo: string;
+    pos: number;
+    linterCodes: Set<LinterCode>;
+
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: Set<LinterCode> = new Set()) {
+        this.resource = resource;
+        this.node = node;
+        this.permissions = permissions;
+        this.memo = memo;
+        this.pos = pos;
+        this.linterCodes = linterCodes;
+    }
+}
+
+
+export class Resource {
+    tableId: string;
+    colIds: string[];
+
+    constructor(tableId: string, colIds: string[]) {
+        this.tableId = tableId;
+        this.colIds = colIds;
+    }
+}
+

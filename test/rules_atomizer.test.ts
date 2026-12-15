@@ -1,11 +1,16 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
+import {RulesAtomizer} from "../src/grist-atomic-rules";
 import {
     ACLRule,
-    Resource,
-    RulesAtomizer
-} from "../src/grist-atomic-rules";
-import {AtomicRule, FinalNode, NaryNode, OneColResource, Permission, RawNode} from "../src/garules-common";
+    AtomicRule,
+    FinalNode,
+    NaryNode,
+    OneColResource,
+    Permission,
+    RawNode,
+    Resource
+} from "../src/garules-common";
 
 describe("RulesAtomizer", () => {
     it("Atomizes a rule", () => {

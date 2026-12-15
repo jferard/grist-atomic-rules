@@ -1,14 +1,12 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
 import {
-    parseACLPermissionsText,
-    RawACLRule,
+    parseACLPermissionsText, RawACLRule,
     RawACLRuleProcessor,
-    Resource
 } from "../src/grist-atomic-rules";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 import {assertNonNull} from "./tests_helper";
-import {Permission} from "../src/garules-common";
+import {Permission, Resource} from "../src/garules-common";
 
 describe("RawACLRuleProcessor", () => {
     const resources = new Map<number, Resource>([
