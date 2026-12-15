@@ -85,6 +85,6 @@ describe("garules-page uncovered lines", () => {
 
         // Verify all rows are visible again after clicking All
         expect((rows[0] as HTMLElement).hidden).toEqual(false);
-        expect((rows[1] as HTMLElement).hidden).toEqual(true); // false
+        expect((rows[1] as HTMLElement).hidden).toEqual(false);
     });
 });

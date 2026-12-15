@@ -60,6 +60,28 @@
     </tr>
   </template>
 
+  <template id="column-filter-tpl">
+    <div class="col-head">
+      <span class="col-title"></span>
+      <details class="filter">
+        <summary>Filter</summary>
+        <div class="menu">
+          <div class="menu-actions">
+            <button type="button" data-action="all">All</button>
+            <button type="button" data-action="clear">Clear</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </template>
+
+  <template id="column-filter-item-tpl">
+    <label>
+      <input type="checkbox" checked />
+      <span class="item-text"></span>
+    </label>
+  </template>
+
   <script>
     const statusEl = document.getElementById('status');
 

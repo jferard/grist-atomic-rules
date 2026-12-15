@@ -291,36 +291,24 @@ export class GARHTMLPageHandler {
     }
 
     addElements<T>(th: HTMLTableCellElement, columnFilter: ColumnFilter<T>) {
-        const wrap = this.doc.createElement("div");
-        wrap.className = "col-head";
-        wrap.append(th.textContent.trim());
-        th.textContent = "";
+        const filterClone = this.doc.getElementById("column-filter-tpl") as HTMLTemplateElement;
+        const itemClone = this.doc.getElementById("column-filter-item-tpl") as HTMLTemplateElement;
 
-        const details = this.doc.createElement("details");
-        details.className = "filter";
+        const fragment = filterClone.content.cloneNode(true) as DocumentFragment;
+        const wrap = fragment.querySelector(".col-head") as HTMLDivElement;
+        const titleSpan = wrap.querySelector(".col-title") as HTMLSpanElement;
+        const details = wrap.querySelector("details.filter") as HTMLDetailsElement;
+        const summary = details.querySelector("summary") as HTMLElement;
+        const menu = details.querySelector(".menu") as HTMLDivElement;
+        const allBtn = details.querySelector('[data-action="all"]') as HTMLButtonElement;
+        const clearBtn = details.querySelector('[data-action="clear"]') as HTMLButtonElement;
 
-        const summary = this.doc.createElement("summary");
-        summary.textContent = "Filter";
-
-        const menu = this.doc.createElement("div");
-        menu.className = "menu";
-
-        const actions = this.doc.createElement("div");
-        actions.className = "menu-actions";
-
-        const allBtn = this.doc.createElement("button");
-        allBtn.type = "button";
-        allBtn.textContent = "All";
-
-        const clearBtn = this.doc.createElement("button");
-        clearBtn.type = "button";
-        clearBtn.textContent = "Clear";
-
-        actions.append(allBtn, clearBtn);
-        menu.append(actions);
+        // Move header text into the title span and replace th content
+        titleSpan.textContent = th.textContent?.trim() ?? "";
+        th.replaceChildren(wrap);
 
         /** Sync the badge */
-        function syncBadge() {
+        const syncBadge = () => {
             const count = columnFilter.chosen.size;
             const total = columnFilter.values.length;
             switch (count) {
@@ -334,19 +322,22 @@ export class GARHTMLPageHandler {
                     summary.textContent = `${count}/${total}`;
             }
             details.dataset.active = String(count);
-        }
+        };
 
-        /** Add checkboxes */
-        const doc = this.doc;
-        const handler = this;
+        /** Add checkboxes from item template */
         const checkboxes = columnFilter.values.map((val) => {
             const isLocked = columnFilter.locked.has(val);
+            const valStr = columnFilter.toString(val);
 
-            const input = doc.createElement("input");
-            input.type = "checkbox";
-            input.value = columnFilter.toString(val);
-            input.checked = true;
+            const itemFragment = itemClone.content.cloneNode(true) as DocumentFragment;
+            const label = itemFragment.querySelector("label") as HTMLLabelElement;
+            const input = label.querySelector("input") as HTMLInputElement;
+            const textSpan = label.querySelector(".item-text") as HTMLSpanElement;
+
+            input.value = valStr;
             input.disabled = isLocked;
+            textSpan.textContent = valStr;
+
             input.addEventListener("change", () => {
                 if (isLocked) {
                     input.checked = true;
@@ -354,16 +345,14 @@ export class GARHTMLPageHandler {
                 }
                 input.checked ? columnFilter.chosen.add(val) : columnFilter.chosen.delete(val);
                 syncBadge();
-                handler.applyFilters();
+                this.applyFilters();
             });
 
-            const label = doc.createElement("label");
-            label.append(input, columnFilter.toString(val));
             menu.append(label);
             return input;
         });
 
-        /** Buttons events */
+        /** Button events */
         allBtn.addEventListener("click", () => {
             columnFilter.chosen.clear();
             for (const cb of checkboxes) {
@@ -371,13 +360,13 @@ export class GARHTMLPageHandler {
                 columnFilter.chosen.add(columnFilter.fromString(cb.value));
             }
             syncBadge();
-            handler.applyFilters();
+            this.applyFilters();
         });
 
         clearBtn.addEventListener("click", () => {
             columnFilter.chosen.clear();
             for (const cb of checkboxes) {
-                let value = columnFilter.fromString(cb.value);
+                const value = columnFilter.fromString(cb.value);
                 const keep = columnFilter.locked.has(value);
                 cb.checked = keep;
                 if (keep) {
@@ -385,12 +374,9 @@ export class GARHTMLPageHandler {
                 }
             }
             syncBadge();
-            handler.applyFilters();
+            this.applyFilters();
         });
 
-        details.append(summary, menu);
-        wrap.append(details);
-        th.append(wrap);
         syncBadge();
     }
 
