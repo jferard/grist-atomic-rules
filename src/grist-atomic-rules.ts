@@ -65,9 +65,9 @@ export class ACLRule {
     permissions: Set<Permission>;
     memo: string;
     pos: number;
-    linterCodes: LinterCode[];
+    linterCodes: Set<LinterCode>;
 
-    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: LinterCode[] = []) {
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: Set<LinterCode> = new Set()) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
@@ -379,7 +379,7 @@ export class RulesAtomizer {
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.pos, [...aclRule.linterCodes]));
+                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.pos, new Set(aclRule.linterCodes)));
             }
         }
         return result;
@@ -613,7 +613,7 @@ export class RulesLinter {
 
     lintRuleInPlace(rule: ACLRule) {
         if (rule.memo === "") {
-            rule.linterCodes.push("ACL001"); // missing memo
+            rule.linterCodes.add("ACL001"); // missing memo
         }
     }
 
@@ -678,27 +678,27 @@ export class RulesLinter {
                 // always look below
                 for (const otherRule of bucket.slice(curIndex + 1)) {
                     let sameResource = otherRule.resource.tableId === curRule.resource.tableId && otherRule.resource.colId === curRule.resource.colId;
-                    let sameUsers = otherRule.users.map(u => u.value) === curRule.users.map(u => u.value);
-                    let sameRecs = otherRule.recs.map(r => r.value) === curRule.recs.map(r => r.value);
+                    let sameUsers = otherRule.hasSameUsers(curRule);
+                    let sameRecs = otherRule.hasSameRecs(curRule);
 
                     if (otherRule.permission.value === curRule.permission.value) {
                         if (sameUsers && sameRecs) {
                             if (sameResource) {
                                 // this is basically the same rule!
-                                otherRule.linterCodes.push("ACL206");
+                                otherRule.linterCodes.add("ACL206");
                                 // same permission: this does not stop the investigation.
                             } else {
                                 // different resource: look to what has changed
                                 // is it more generic?
                                 if (otherRule.resource.colId === "*" && curRule.resource.colId !== "*") {
                                     // more generic column
-                                    curRule.linterCodes.push("ACL205");
+                                    curRule.linterCodes.add("ACL204");
                                     // we found what we were looking for
                                     break;
                                 }
                                 if (otherRule.resource.tableId === "*" && curRule.resource.tableId !== "*") {
                                     // more generic table
-                                    curRule.linterCodes.push("ACL204");
+                                    curRule.linterCodes.add("ACL205");
                                     // we found what we were looking for
                                     break;
                                 }
@@ -713,7 +713,7 @@ export class RulesLinter {
                         if (sameResource) {
                             if (sameUsers && sameRecs) {
                                 // this is basically the same rule with an opposite permission!
-                                otherRule.linterCodes.push("ACL207");
+                                otherRule.linterCodes.add("ACL207");
                                 break;
                             } else {
                                 // we're talking about the same table/column
@@ -734,27 +734,27 @@ export class RulesLinter {
     lintAtomicRuleInPlace(rule: AtomicRule) {
         const users = rule.users;
         if (users.length === 0 && rule.permission.value) {
-            rule.linterCodes.push("ACL201");
+            rule.linterCodes.add("ACL201");
         }
         switch (rule.permission.code) {
             case "C":
                 if (rule.recs.some((r) => r.objDeps.has("rec"))) {
-                    rule.linterCodes.push("ACL101");
+                    rule.linterCodes.add("ACL101");
                 }
                 break;
             case "R":
                 if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
-                    rule.linterCodes.push("ACL201");
+                    rule.linterCodes.add("ACL201");
                 }
                 break;
             case "U":
                 if (rule.recs.some((r) => r.objDeps.has("newRec")) && !rule.recs.some((r) => r.objDeps.has("rec"))) {
-                    rule.linterCodes.push("ACL203");
+                    rule.linterCodes.add("ACL203");
                 }
                 break;
             case "D":
                 if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
-                    rule.linterCodes.push("ACL201");
+                    rule.linterCodes.add("ACL201");
                 }
                 break;
         }
@@ -801,7 +801,7 @@ export class RowsFactory {
             recExpression,
             rule.permission.value ? ALLOWED : FORBIDDEN,
             rule.memo,
-            rule.linterCodes.join(" ")
+            rule.sortedLinterCodes.join(" ")
         ];
     }
 

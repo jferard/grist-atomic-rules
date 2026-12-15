@@ -231,9 +231,9 @@ export class AtomicRule {
     recs: Leaf[];
     memo: string;
     pos: number;
-    linterCodes: LinterCode[];
+    linterCodes: Set<LinterCode>;
 
-    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, pos: number, linterCodes: LinterCode[] = []) {
+    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, pos: number, linterCodes: Set<LinterCode> = new Set()) {
         this.users = users;
         this.recs = recs;
         this.resource = resource;
@@ -255,6 +255,18 @@ export class AtomicRule {
         }
 
         return 0;
+    }
+
+    hasSameUsers(other: AtomicRule): boolean {
+        return this.users.length === other.users.length && this.users.every((u, i) => u.value === other.users[i].value);
+    }
+
+    hasSameRecs(other: AtomicRule): boolean {
+        return this.recs.length === other.recs.length && this.recs.every((u, i) => u.value === other.recs[i].value);
+    }
+
+    get sortedLinterCodes(): string[] {
+        return Array.from(this.linterCodes).sort(compareStrings);
     }
 }
 

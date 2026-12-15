@@ -99,13 +99,13 @@ export class GARHTMLPageHandler {
             memoCell.textContent = rule.memo;
 
             const linterCell = clone.querySelector(`[data-field="linter"]`) as HTMLTableCellElement;
-            rule.linterCodes.forEach((code, index) => {
+            rule.sortedLinterCodes.forEach((code, index) => {
                 const span = document.createElement('span');
                 span.className = 'hover-item';
                 span.textContent = code;
                 span.dataset.tip = LINTER_CODES[code];
                 linterCell.appendChild(span);
-                if (index < rule.linterCodes.length - 1) {
+                if (index < rule.linterCodes.size - 1) {
                     linterCell.appendChild(document.createTextNode(' '));
                 }
             });
@@ -246,7 +246,7 @@ export class GARHTMLPageHandler {
     }
 
     addLinterFilter(th: HTMLTableCellElement) {
-        const func = (atomicRule: AtomicRule) => atomicRule.linterCodes;
+        const func = (atomicRule: AtomicRule) => atomicRule.sortedLinterCodes;
         const locked = new Set<string>();
         const baseFilter = this.#buildAnyFilter(func, locked, "");
         const anyFilter = {
@@ -472,12 +472,12 @@ class RulesMatcher {
         }
         const linterFilter = this.filters.linter;
         if (linterFilter !== undefined) {
-            if (rule.linterCodes.length === 0) {
+            if (rule.linterCodes.size === 0) {
                 if (!linterFilter.chosen.has("")) {
                     return false;
                 }
             } else {
-                if (!rule.linterCodes.some((u) => linterFilter.chosen.has(u))) {
+                if (!rule.sortedLinterCodes.some((u) => linterFilter.chosen.has(u))) {
                     return false;
                 }
             }

@@ -249,4 +249,24 @@ describe("LeafTranslator", () => {
             node: new RawNode("NotEq", [new RawNode("Const", [1]), new RawNode("Const", [2])])
         });
     });
+
+    it("handles non-list In", () => {
+        const translator = new LeafTranslator();
+        const inNode = new RawNode("In", [
+            new RawNode("Name", ["a"]),
+            new RawNode("Name", ["b"]),
+        ]);
+        expect(translator.replaceLeaves(inNode)).toEqual({
+            value: "a in b",
+            objDeps: new Set(),
+            node: inNode,
+        });
+    });
+
+    it("handles comment", () => {
+        const translator = new LeafTranslator();
+        const commentNode = new RawNode("Comment", ["hello"]);
+        const res = translator.replaceLeaves(commentNode) as any;
+        expect(res.value).toInclude("err");
+    });
 });
