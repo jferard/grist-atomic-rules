@@ -68,9 +68,6 @@ export class GARHTMLPageHandler {
     }
 
     addRulesToTable() {
-        const exporter = new RowsFactory();
-        const rowsWithHeader = exporter.atomicRulesToCSVRows(this.atomicRules);
-
         const template = this.doc.getElementById('acl-row-tpl') as HTMLTemplateElement;
 
         const children: HTMLTableRowElement[] = [];

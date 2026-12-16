@@ -144,10 +144,11 @@ tr[hidden] {
     bottom: 125%;
     left: 50%;
     transform: translateX(-50%);
-    background: #333;
-    color: #fff;
+    color: var(--grist-theme-bg-default, #ffffff);
+    background-color: var(--grist-theme-text, #111827);
     padding: 4px 8px;
     border-radius: 4px;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
     z-index: 10;
 }

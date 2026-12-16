@@ -1,7 +1,7 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
 import {
-    exportRules,
+    exportRules, RawACLRule,
     RawResource,
     RowsFactory,
     RulesExporter,
@@ -12,7 +12,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import Papa from 'papaparse';
 import {loadCSV} from "./tests_helper";
-import {RawACLRule} from "../src/garules-common";
 
 describe("Full test", () => {
     it("Creates a CSV", () => {

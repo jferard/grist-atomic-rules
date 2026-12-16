@@ -21,12 +21,12 @@ describe("Misc tests", () => {
         let nodeA = {
             value: "a",
             objDeps: new Set(),
-            node: new RawNode("Name", ["a"])
+            node: RawNode.of("Name", ["a"])
         } as Leaf;
         let nodeB = {
             value: "a",
             objDeps: new Set(),
-            node: new RawNode("Name", ["b"])
+            node: RawNode.of("Name", ["b"])
         } as Leaf;
         const rule1 = new AtomicRule([nodeA], Permission.of("R", true), res, [nodeA], "", 1);
         const rule2 = new AtomicRule([nodeB], Permission.of("R", true), res, [nodeB], "", 2);

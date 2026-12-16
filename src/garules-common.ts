@@ -17,46 +17,100 @@ export const LINTER_CODES: Record<string, string> = {
 
 export type LinterCode = keyof typeof LINTER_CODES;
 
-/** Node type TODO: use keyof */
-type UnaryNodeType =
-    | "Not"
-    | "Const"
-    | "Name"
-    | "Attr"
-    | "Comment";
-const UNARY_NODE_TYPES = new Set<string>(["Not", "Const", "Name", "Attr", "Comment"]);
+const NODE_TYPES = [
+    "Not", "Const", "Name", "Attr", "Comment",
+    "Add", "Sub", "Mult", "Div", "Mod", "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "Is", "IsNot", "In", "NotIn",
+    "And", "Or", "List",
+] as const;
 
-type BinaryNodeType =
-    "Add"
-    | "Sub"
-    | "Mult"
-    | "Div"
-    | "Mod"
-    | "Eq"
-    | "NotEq"
-    | "Lt"
-    | "LtE"
-    | "Gt"
-    | "GtE"
-    | "Is"
-    | "IsNot"
-    | "In"
-    | "NotIn";
-const BINARY_NODE_TYPES = new Set<string>(["Add", "Sub", "Mult", "Div", "Mod", "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "Is", "IsNot", "In", "NotIn"]);
+export type NodeTypeCode = typeof NODE_TYPES[number];
 
-type NaryNodeType =
-    "And"
-    | "Or"
-    | "List";
-const NARY_NODE_TYPES = new Set<string>(["And", "Or", "List"]);
+type Arity = "1"|"2"|"N"
 
+class NodeType {
+    code: NodeTypeCode;
+    arity: Arity;
+    priority: number;
+    operator: string | null;
 
-export type NodeType = UnaryNodeType | BinaryNodeType | NaryNodeType;
+    private constructor(code: NodeTypeCode, arity: Arity, priority: number, operator: string | null = null) {
+        this.code = code;
+        this.arity = arity;
+        this.priority = priority;
+        this.operator = operator;
+    }
 
-const NODE_TYPES = new Set<string>([...UNARY_NODE_TYPES, ...BINARY_NODE_TYPES, ...NARY_NODE_TYPES]);
+    static unary(code: NodeTypeCode, priority: number, operator: string | null = null): UnaryNodeType {
+        return new NodeType(code, "1", priority, operator) as UnaryNodeType;
+    }
 
-export function isNodeType(s: unknown): s is NodeType {
-    return typeof s === "string" && NODE_TYPES.has(s);
+    static binary(code: NodeTypeCode, priority: number, operator: string | null = null): BinaryNodeType {
+        return new NodeType(code, "2", priority, operator) as BinaryNodeType;
+    }
+
+    static nary(code: NodeTypeCode, priority: number, operator: string | null = null): NaryNodeType {
+        return new NodeType(code, "N", priority, operator) as NaryNodeType;
+    }
+}
+
+export const commentNodeType = NodeType.unary("Comment", 0);
+export const constNodeType = NodeType.unary("Const", 0);
+export const nameNodeType = NodeType.unary("Name", 0);
+export const listNodeType = NodeType.nary("List", 0);
+export const attrNodeType = NodeType.binary("Attr", 0.5);
+export const modNodeType = NodeType.binary("Mod", 1, "%");
+export const multNodeType = NodeType.binary("Mult", 1, "*");
+export const divNodeType = NodeType.binary("Div", 1, "/");
+export const addNodeType = NodeType.binary("Add", 2, "+");
+export const subNodeType = NodeType.binary("Sub", 2, "-");
+export const inNodeType = NodeType.binary("In", 4, "in");
+export const isNodeType = NodeType.binary("Is", 4, "is");
+export const notInNodeType = NodeType.binary("NotIn", 4, "not in");
+export const isNotNodeType = NodeType.binary("IsNot", 4, "is not");
+export const ltNodeType = NodeType.binary("Lt", 4, "<");
+export const ltENodeType = NodeType.binary("LtE", 4, "<=");
+export const gtNodeType = NodeType.binary("Gt", 4, ">");
+export const gtENodeType = NodeType.binary("GtE", 4, ">=");
+export const eqNodeType = NodeType.binary("Eq", 4, "==");
+export const notEqNodeType = NodeType.binary("NotEq", 4, "!=");
+export const notNodeType = NodeType.unary("Not",  10, "not");
+export const andNodeType = NodeType.nary("And",  20, "and") as NaryNodeType;
+export const orNodeType = NodeType.nary("Or",  30, "or") as NaryNodeType;
+
+const nodeTypeByCode: Record<NodeTypeCode, NodeType> = {
+    Attr: attrNodeType,
+    Comment: commentNodeType,
+    Const: constNodeType,
+    List: listNodeType,
+    Name: nameNodeType,
+
+    Mod: modNodeType,
+    Mult: multNodeType,
+    Div: divNodeType,
+
+    Add: addNodeType,
+    Sub: subNodeType,
+
+    In: inNodeType,
+    Is: isNodeType,
+    NotIn: notInNodeType,
+    IsNot: isNotNodeType,
+    Lt: ltNodeType,
+    LtE: ltENodeType,
+    Gt: gtNodeType,
+    GtE: gtENodeType,
+    Eq: eqNodeType,
+    NotEq: notEqNodeType,
+
+    Not: notNodeType,
+
+    And: andNodeType,
+
+    Or: orNodeType,
+};
+
+export function isNodeTypeCode(s: unknown): s is NodeTypeCode {
+    return typeof s === "string" && (NODE_TYPES as readonly string[]).includes(s);
 }
 
 /** Raw node */
@@ -70,19 +124,27 @@ export class RawNode {
     }
 
     assertUnary() {
-        if (this.children.length !== 1) {
+        if (!(this.nodeType.arity === "1" && this.children.length === 1)) {
             throw new Error(`${this.nodeType} node must have exactly one child`);
         }
     }
 
     assertBinary() {
-        if (this.children.length !== 2) {
+        if (!(this.nodeType.arity === "2" && this.children.length === 2)) {
             throw new Error(`${this.nodeType} node must have exactly one child`);
         }
+    }
+
+    static of(code: NodeTypeCode, children: Array<RawNodeOrPrimitive>): RawNode {
+        return new RawNode(nodeTypeByCode[code], children);
     }
 }
 
 export type RawNodeOrPrimitive = RawNode | JSONPrimitive;
+
+export type UnaryNodeType = NodeType & {arity : "1"}
+export type BinaryNodeType = NodeType & {arity : "2"}
+export type NaryNodeType = NodeType & {arity : "N"}
 
 /** GAR Node */
 export class UnaryNode {
@@ -133,14 +195,23 @@ export function isLeaf(node: NodeOrLeaf | FinalNodeOrLeaf): node is Leaf {
     return "value" in node;
 } // https://github.com/gristlabs/grist-core/blob/main/sandbox/grist/predicate_formula.py#L18
 
+export function asFinal(node: NaryNode | FinalNode | Leaf): FinalNodeOrLeaf {
+    if (isLeaf(node) || node instanceof FinalNode) {
+        return node;
+    } else if (node.nodeType === andNodeType && node.children.every((c) => isLeaf(c))) {
+            return new FinalNode(node.children);
+    } else {
+        console.error(node);
+        throw new Error(`Shoud be final or leaf: ${node}`);
+    }
+}
+
 
 /** After an expand / reduce + a split of or */
 export class FinalNode {
-    nodeType: "And";
     children: Leaf[];
 
-    constructor(nodeType: "And", children: Leaf[]) {
-        this.nodeType = nodeType;
+    constructor(children: Leaf[]) {
         this.children = children;
     }
 }

@@ -1,14 +1,21 @@
 import {LeafTranslator} from "../src/grist-atomic-rules";
 import {expect} from "earl";
-import {NaryNode, RawNode} from "../src/garules-common";
+import {andNodeType, JSONPrimitive, NaryNode, orNodeType, RawNode} from "../src/garules-common";
 
 describe("LeafTranslator", () => {
     const translator = new LeafTranslator();
 
+    function rawConst(v: JSONPrimitive): RawNode {
+        return RawNode.of("Const", [v])
+    }
+
+    function rawName(v: JSONPrimitive): RawNode {
+        return RawNode.of("Name", [v])
+    }
+
     it("Checks user.Access == OWNER", () => {
-        const node = new RawNode(
-            "Eq", [new RawNode("Attr", [new RawNode("Name", ["user"]), "Access"]), new RawNode("Name", ["OWNER"])]
-        );
+        const node = RawNode.of("Eq", [
+            RawNode.of("Attr", [rawName("user"), "Access"]), rawName("OWNER")]);
         expect(translator.replaceLeaves(node)).toEqual({
             value: "user.Access == OWNER",
             objDeps: new Set(["user"]),
@@ -17,9 +24,9 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates reserved names, attributes, strings consts and binary operations", () => {
-        const node = new RawNode("Eq", [
-            new RawNode("Attr", [new RawNode("Name", ["user"]), "Role"]),
-            new RawNode("Const", ["Admin"])
+        const node = RawNode.of("Eq", [
+            RawNode.of("Attr", [rawName("user"), "Role"]),
+            rawConst("Admin")
         ]);
 
         expect(translator.replaceLeaves(node)).toEqual({
@@ -30,9 +37,9 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates reserved names, attributes, number consts and binary operations", () => {
-        const node = new RawNode("Eq", [
-            new RawNode("Attr", [new RawNode("Name", ["user"]), "Role"]),
-            new RawNode("Const", [1])
+        const node = RawNode.of("Eq", [
+            RawNode.of("Attr", [rawName("user"), "Role"]),
+            rawConst(1)
         ]);
 
         expect(translator.replaceLeaves(node)).toEqual({
@@ -44,9 +51,9 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates reserved names, attributes, boolean consts and binary operations", () => {
-        const node = new RawNode("Gt", [
-            new RawNode("Attr", [new RawNode("Name", ["user"]), "Age"]),
-            new RawNode("Const", [12])
+        const node = RawNode.of("Gt", [
+            RawNode.of("Attr", [rawName("user"), "Age"]),
+            rawConst(12)
         ]);
 
         expect(translator.replaceLeaves(node)).toEqual({
@@ -57,9 +64,9 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates reserved names, attributes, null consts and binary operations", () => {
-        const node = new RawNode("Is", [
-            new RawNode("Attr", [new RawNode("Name", ["user"]), "Role"]),
-            new RawNode("Const", [null])
+        const node = RawNode.of("Is", [
+            RawNode.of("Attr", [rawName("user"), "Role"]),
+            rawConst(null)
         ]);
 
         expect(translator.replaceLeaves(node)).toEqual({
@@ -70,8 +77,8 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates name without parentheses", () => {
-        const aNode = new RawNode("Name", ["a"]);
-        const node = new RawNode("Not", [aNode]);
+        const aNode = rawName("a");
+        const node = RawNode.of("Not", [aNode]);
 
         expect(translator.replaceLeaves(node)).toEqual({
             value: "not a",
@@ -81,8 +88,8 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates attr without parentheses", () => {
-        const aNode = new RawNode("Name", ["a"]);
-        const node = new RawNode("Not", [new RawNode("Attr", [aNode, "b"])]);
+        const aNode = rawName("a");
+        const node = RawNode.of("Not", [RawNode.of("Attr", [aNode, "b"])]);
 
         expect(translator.replaceLeaves(node)).toEqual({
             value: "not a.b",
@@ -92,7 +99,7 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates const without parentheses", () => {
-        const node = new RawNode("Not", [new RawNode("Const", [1])]);
+        const node = RawNode.of("Not", [rawConst(1)]);
 
         expect(translator.replaceLeaves(node)).toEqual({
             value: "not 1",
@@ -102,22 +109,22 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates binop with parentheses", () => {
-        const aNode = new RawNode("Name", ["a"]);
-        const bNode = new RawNode("Name", ["b"]);
-        const node = new RawNode("Not", [new RawNode("Eq", [aNode, bNode])]);
+        const aNode = rawName("a");
+        const bNode = rawName("b");
+        const node = RawNode.of("Not", [RawNode.of("Eq", [aNode, bNode])]);
 
         expect(translator.replaceLeaves(node)).toEqual({
             value: "a != b",
             objDeps: new Set(),
-            node: new RawNode("NotEq", [aNode, bNode])
+            node: RawNode.of("NotEq", [aNode, bNode])
         });
     });
 
 
     it("Simplifies double negation", () => {
         // not(not(a)) -> a
-        const aNode = new RawNode("Name", ["a"]);
-        const doubleNot = new RawNode("Not", [new RawNode("Not", [aNode])]);
+        const aNode = rawName("a");
+        const doubleNot = RawNode.of("Not", [RawNode.of("Not", [aNode])]);
         expect(translator.replaceLeaves(doubleNot)).toEqual({
             value: "a",
             objDeps: new Set(),
@@ -127,95 +134,95 @@ describe("LeafTranslator", () => {
 
     it("Applies De Morgan's laws (and)", () => {
         // not(a and b) -> not a or not b
-        const aNode = new RawNode("Name", ["a"]);
-        const bNode = new RawNode("Name", ["b"]);
-        const notAnd = new RawNode("Not", [
-            new RawNode("And", [aNode, bNode])
+        const aNode = rawName("a");
+        const bNode = rawName("b");
+        const notAnd = RawNode.of("Not", [
+            RawNode.of("And", [aNode, bNode])
         ]);
-        expect(translator.replaceLeaves(notAnd)).toEqual(new NaryNode("Or", [
+        expect(translator.replaceLeaves(notAnd)).toEqual(new NaryNode(orNodeType, [
             {value: "not a", objDeps: new Set(),
-                node: new RawNode("Not", [aNode])},
+                node: RawNode.of("Not", [aNode])},
             {value: "not b", objDeps: new Set(),
-                node: new RawNode("Not", [bNode])}
+                node: RawNode.of("Not", [bNode])}
         ]));
     });
 
     it("Applies De Morgan's laws (or", () => {
-        const aNode = new RawNode("Name", ["a"]);
-        const bNode = new RawNode("Name", ["b"]);
+        const aNode = rawName("a");
+        const bNode = rawName("b");
 
         // not(a and b) -> not a or not b
-        const notOr = new RawNode("Not", [
-            new RawNode("Or", [aNode, bNode])
+        const notOr = RawNode.of("Not", [
+            RawNode.of("Or", [aNode, bNode])
         ]);
-        expect(translator.replaceLeaves(notOr)).toEqual(new NaryNode("And", [
+        expect(translator.replaceLeaves(notOr)).toEqual(new NaryNode(andNodeType, [
             {value: "not a", objDeps: new Set(),
-                node: new RawNode("Not", [aNode])},
+                node: RawNode.of("Not", [aNode])},
             {value: "not b", objDeps: new Set(),
-                node: new RawNode("Not", [bNode])}
+                node: RawNode.of("Not", [bNode])}
         ]));
     });
 
     it("Expands In", () => {
-        const xNode = new RawNode("Name", ["x"]);
-        const inList = new RawNode("In", [
+        const xNode = rawName("x");
+        const inList = RawNode.of("In", [
             xNode,
-            new RawNode("List", [new RawNode("Const", [1]), new RawNode("Const", [2])])
+            RawNode.of("List", [rawConst(1), rawConst(2)])
         ]);
 
-        expect(translator.replaceLeaves(inList)).toEqual(new NaryNode("Or", [
+        expect(translator.replaceLeaves(inList)).toEqual(new NaryNode(orNodeType, [
             {value: "x == 1", objDeps: new Set(),
-                node: new RawNode("Eq", [xNode, new RawNode("Const", [1])])},
+                node: RawNode.of("Eq", [xNode, rawConst(1)])},
             {value: "x == 2", objDeps: new Set(),
-                node: new RawNode("Eq", [xNode, new RawNode("Const", [2])])}
+                node: RawNode.of("Eq", [xNode, rawConst(2)])}
         ]));
     });
 
     it("Expands NotIn", () => {
-        const xNode = new RawNode("Name", ["x"]);
-        const inList = new RawNode("NotIn", [
+        const xNode = rawName("x");
+        const inList = RawNode.of("NotIn", [
             xNode,
-            new RawNode("List", [new RawNode("Const", [1]), new RawNode("Const", [2])])
+            RawNode.of("List", [rawConst(1), rawConst(2)])
         ]);
 
-        expect(translator.replaceLeaves(inList)).toEqual(new NaryNode("And", [
+        expect(translator.replaceLeaves(inList)).toEqual(new NaryNode(andNodeType, [
             {value: "x != 1", objDeps: new Set(),
-                node: new RawNode("NotEq", [xNode, new RawNode("Const", [1])])},
+                node: RawNode.of("NotEq", [xNode, rawConst(1)])},
             {value: "x != 2", objDeps: new Set(),
-                node: new RawNode("NotEq", [xNode, new RawNode("Const", [2])])}
+                node: RawNode.of("NotEq", [xNode, rawConst(2)])}
         ]));
     });
 
     it("Applies De Morgan on Or", () => {
-        const aNode = new RawNode("Name", ["a"]);
-        const bNode = new RawNode("Name", ["b"]);
+        const aNode = rawName("a");
+        const bNode = rawName("b");
 
-        const notOr = new RawNode("Not", [
-            new RawNode("Or", [aNode, bNode])
+        const notOr = RawNode.of("Not", [
+            RawNode.of("Or", [aNode, bNode])
         ]);
-        expect(translator.replaceLeaves(notOr)).toEqual(new NaryNode("And", [
+        expect(translator.replaceLeaves(notOr)).toEqual(new NaryNode(andNodeType, [
             { value: "not a", objDeps: new Set(),
-                node: new RawNode("Not", [aNode])},
+                node: RawNode.of("Not", [aNode])},
             { value: "not b", objDeps: new Set(),
-                node: new RawNode("Not", [bNode])}
+                node: RawNode.of("Not", [bNode])}
         ]));
     });
 
     it("Reduces a one element List (In)", () => {
-        const xNode = new RawNode("Name", ["x"]);
-        const singleIn = new RawNode("In", [
+        const xNode = rawName("x");
+        const singleIn = RawNode.of("In", [
             xNode,
-            new RawNode("List", [new RawNode("Const", [1])])
+            RawNode.of("List", [rawConst(1)])
         ]);
         expect(translator.replaceLeaves(singleIn)).toEqual({ value: "x == 1", objDeps: new Set(),
-            node: new RawNode("Eq", [xNode, new RawNode("Const", [1])])});
+            node: RawNode.of("Eq", [xNode, rawConst(1)])});
     });
 
     it("Reduces a one element List (NotIn)", () => {
-        const xNode = new RawNode("Name", ["x"]);
-        const nonListIn = new RawNode("NotIn", [
+        const xNode = rawName("x");
+        const nonListIn = RawNode.of("NotIn", [
             xNode,
-            new RawNode("Attr", [new RawNode("Name", ["user"]), "roles"])
+            RawNode.of("Attr", [rawName("user"), "roles"])
         ]);
         expect(translator.replaceLeaves(nonListIn)).toEqual({ value: "x not in user.roles", objDeps: new Set(["user"]),
             node: nonListIn});
@@ -223,16 +230,16 @@ describe("LeafTranslator", () => {
     });
 
     it("Handles Comment node", () => {
-        const commentNode = new RawNode("Comment", ["hello"]);
+        const commentNode = RawNode.of("Comment", ["hello"]);
         expect(translator.replaceLeaves(commentNode)).toEqual({
-            value: 'err{"nodeType":"Comment","children":["hello"]}',
+            value: 'Comment[hello]',
             objDeps: new Set(),
             node: commentNode
         });
     });
 
     it("Does not wrap JSON primitives in parentheses for Not", () => {
-        const notPrimitive = new RawNode("Not", [true]);
+        const notPrimitive = RawNode.of("Not", [true]);
 
         expect(translator.replaceLeaves(notPrimitive)).toEqual({
             value: "not true",
@@ -242,19 +249,19 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates Not Eq to Not Eq<=", () => {
-        const notEq = new RawNode("Not", [new RawNode("Eq", [new RawNode("Const", [1]), new RawNode("Const", [2])])]);
+        const notEq = RawNode.of("Not", [RawNode.of("Eq", [rawConst(1), rawConst(2)])]);
         expect(translator.replaceLeaves(notEq)).toEqual({
             value: "1 != 2",
             objDeps: new Set(),
-            node: new RawNode("NotEq", [new RawNode("Const", [1]), new RawNode("Const", [2])])
+            node: RawNode.of("NotEq", [rawConst(1), rawConst(2)])
         });
     });
 
     it("handles non-list In", () => {
         const translator = new LeafTranslator();
-        const inNode = new RawNode("In", [
-            new RawNode("Name", ["a"]),
-            new RawNode("Name", ["b"]),
+        const inNode = RawNode.of("In", [
+            rawName("a"),
+            rawName("b"),
         ]);
         expect(translator.replaceLeaves(inNode)).toEqual({
             value: "a in b",
@@ -263,10 +270,14 @@ describe("LeafTranslator", () => {
         });
     });
 
-    it("handles comment", () => {
+    it("handles arithmetic priority", () => {
         const translator = new LeafTranslator();
-        const commentNode = new RawNode("Comment", ["hello"]);
-        const res = translator.replaceLeaves(commentNode) as any;
-        expect(res.value).toInclude("err");
+        const arithmeticNode = RawNode.of("Mult", [rawConst(2), RawNode.of("Add", [rawConst(3), rawConst(4)])]);
+        expect(translator.replaceLeaves(arithmeticNode)).toEqual({
+            value: "2 * (3 + 4)",
+            objDeps: new Set(),
+            node: arithmeticNode,
+        });
     });
+
 });

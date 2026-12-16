@@ -4,7 +4,7 @@ import {createRulesLinter, RulesLinter} from "../src/garules-lint";
 
 describe("RulesLinter", () => {
     it("Lints a rule", () => {
-        let leaf = {value: "1", objDeps: new Set(), node: new RawNode("Const", [1])} as Leaf;
+        let leaf = {value: "1", objDeps: new Set(), node: RawNode.of("Const", [1])} as Leaf;
         const rule = new ACLRule(
             new Resource("table", ["col1", "col2"]),
             leaf,
@@ -18,7 +18,7 @@ describe("RulesLinter", () => {
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
-        const linter = createRulesLinter()
+        const linter = createRulesLinter();
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 

@@ -1,26 +1,34 @@
-import {BinaryNode, NaryNode, Permission, UnaryNode} from "../src/garules-common";
+import {
+    BinaryNode,
+    eqNodeType,
+    listNodeType,
+    NaryNode,
+    notNodeType,
+    Permission,
+    UnaryNode
+} from "../src/garules-common";
 import {expect} from "earl";
 
 describe("Nodes", () => {
     it("Instantiates UnaryNode", () => {
         const leaf = {value: "1", objDeps: new Set<string>(), node: 1};
-        const unary = new UnaryNode("Not", leaf);
+        const unary = new UnaryNode(notNodeType, leaf);
 
-        expect(unary.nodeType).toEqual("Not");
+        expect(unary.nodeType).toEqual(notNodeType);
     });
 
     it("instantiates BinaryNode", () => {
         const leaf = {value: "1", objDeps: new Set<string>(), node: 1};
-        const binary = new BinaryNode("Eq", leaf, leaf);
+        const binary = new BinaryNode(eqNodeType, leaf, leaf);
 
-        expect(binary.nodeType).toEqual("Eq");
+        expect(binary.nodeType).toEqual(eqNodeType);
     });
 
     it("instantiates NaryNode", () => {
         const leaf = {value: "1", objDeps: new Set<string>(), node: 1};
-        const binary = new NaryNode("List", [leaf, leaf]);
+        const binary = new NaryNode(listNodeType, [leaf, leaf]);
 
-        expect(binary.nodeType).toEqual("List");
+        expect(binary.nodeType).toEqual(listNodeType);
     });
 });
 

@@ -3,10 +3,13 @@ import {expect} from 'earl';
 import {RulesAtomizer} from "../src/grist-atomic-rules";
 import {
     ACLRule,
+    andNodeType,
     AtomicRule,
-    FinalNode,
+    isLeaf,
+    Leaf,
     NaryNode,
     OneColResource,
+    orNodeType,
     Permission,
     RawNode,
     Resource
@@ -14,27 +17,27 @@ import {
 
 describe("RulesAtomizer", () => {
     it("Atomizes a rule", () => {
-        const node1 = new FinalNode("And", [
+        const node1 = new NaryNode(andNodeType, [
             {
                 value: "user.Email == rec.Email",
                 objDeps: new Set(["user", "rec"]),
-                node: new RawNode("Eq", [
-                    new RawNode("Attr", [new RawNode("Name", ["user"]), "Email"]),
-                    new RawNode("Attr", [new RawNode("Name", ["rec"]), "Email"]),
+                node: RawNode.of("Eq", [
+                    RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Email"]),
+                    RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "Email"]),
                 ])
             }, {
                 value: "rec.N < 10",
                 objDeps: new Set(["rec"]),
-                node: new RawNode("Lt", [
-                    new RawNode("Attr", [new RawNode("Name", ["rec"]), "N"]),
-                    new RawNode("Const", [10]),
+                node: RawNode.of("Lt", [
+                    RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "N"]),
+                    RawNode.of("Const", [10]),
                 ])
             }, {
                 value: "rec.N >= 0",
                 objDeps: new Set(["rec"]),
-                node: new RawNode("GtE", [
-                    new RawNode("Attr", [new RawNode("Name", ["rec"]), "N"]),
-                    new RawNode("Const", [0]),
+                node: RawNode.of("GtE", [
+                    RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "N"]),
+                    RawNode.of("Const", [0]),
                 ])
             },
         ]);
@@ -42,22 +45,22 @@ describe("RulesAtomizer", () => {
         const leaf1 = {
             value: "user.Team.Service == rec.Service",
             objDeps: new Set(["user", "rec"]),
-            node: new RawNode("Eq", [
-                new RawNode("Attr", [new RawNode("Attr", [new RawNode("Name", ["user"]), "Team"]), "Service"]),
-                new RawNode("Attr", [new RawNode("Name", ["rec"]), "Service"]),
+            node: RawNode.of("Eq", [
+                RawNode.of("Attr", [RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Team"]), "Service"]),
+                RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "Service"]),
             ])
         };
 
         const leaf2 = {
             value: "user.Team.Role == \"ok\"",
             objDeps: new Set(["user"]),
-            node: new RawNode("Eq", [
-                new RawNode("Attr", [new RawNode("Attr", [new RawNode("Name", ["user"]), "Team"]), "Role"]),
-                new RawNode("Const", ["ok"]),
+            node: RawNode.of("Eq", [
+                RawNode.of("Attr", [RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Team"]), "Role"]),
+                RawNode.of("Const", ["ok"]),
             ])
         };
 
-        const node = new NaryNode("Or", [node1, leaf1, leaf2]);
+        const node = new NaryNode(orNodeType, [node1, leaf1, leaf2]);
 
         const rule = new ACLRule(
             new Resource("table", ["col1", "col2"]),
@@ -69,11 +72,13 @@ describe("RulesAtomizer", () => {
 
         const atomizer = new RulesAtomizer();
         const atomicRules = atomizer.atomizeRule(rule);
+
+        expect(node1.children.map(c => isLeaf(c))).toBeTruthy();
         expect(atomicRules).toEqual([
-            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), node1.children, "memo", 1),
-            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), node1.children, "memo", 1),
-            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), node1.children, "memo", 1),
-            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col2"), node1.children, "memo", 1),
+            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), node1.children as Leaf[], "memo", 1),
+            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), node1.children as Leaf[], "memo", 1),
+            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), node1.children as Leaf[], "memo", 1),
+            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col2"), node1.children as Leaf[], "memo", 1),
             new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), [leaf1], "memo", 1),
             new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), [leaf1], "memo", 1),
             new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), [leaf1], "memo", 1),
