@@ -7,6 +7,7 @@ describe("RowsFactory", () => {
         const rawResources: RawResource[] = [{id: 1, tableId: "Tasks", colIds: "title"}];
         const rawRules: RawACLRule[] = [{
             resource: 1,
+            aclFormula: "rec.owner == user.id",
             aclFormulaParsed: ["Eq", ["Attr", ["Name", "rec"], "owner"], ["Attr", ["Name", "user"], "id"]],
             permissionsText: "+R-D",
             memo: "Owner access",

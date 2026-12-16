@@ -316,15 +316,17 @@ export class AtomicRule {
     recs: Leaf[];
     memo: string;
     pos: number;
+    parentRule: ACLRule;
     linterCodes: Set<LinterCode>;
 
-    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, pos: number, linterCodes: Set<LinterCode> = new Set()) {
+    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, pos: number, parentRule: ACLRule, linterCodes: Set<LinterCode> = new Set()) {
         this.users = users;
         this.recs = recs;
         this.resource = resource;
         this.permission = permission;
         this.memo = memo;
         this.pos = pos;
+        this.parentRule = parentRule;
         this.linterCodes = linterCodes;
     }
 
@@ -365,14 +367,16 @@ export class ACLRule {
     permissions: Set<Permission>;
     memo: string;
     pos: number;
+    aclFormula: string;
     linterCodes: Set<LinterCode>;
 
-    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, linterCodes: Set<LinterCode> = new Set()) {
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, aclFormula: string, linterCodes: Set<LinterCode> = new Set()) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
         this.memo = memo;
         this.pos = pos;
+        this.aclFormula = aclFormula;
         this.linterCodes = linterCodes;
     }
 }

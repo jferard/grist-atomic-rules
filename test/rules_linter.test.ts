@@ -5,13 +5,7 @@ import {createRulesLinter, RulesLinter} from "../src/garules-lint";
 describe("RulesLinter", () => {
     it("Lints a rule", () => {
         let leaf = {value: "1", objDeps: new Set(), node: RawNode.of("Const", [1])} as Leaf;
-        const rule = new ACLRule(
-            new Resource("table", ["col1", "col2"]),
-            leaf,
-            new Set([Permission.of("C", true), Permission.of("D", false)]),
-            "",
-            1,
-        );
+        const rule = new ACLRule(new Resource("table", ["col1", "col2"]), leaf, new Set([Permission.of("C", true), Permission.of("D", false)]), "", 1, "1");
 
         createRulesLinter().lintRulesInPlace([rule]);
         expect(rule.linterCodes).toEqual(new Set(["ACL001"]));

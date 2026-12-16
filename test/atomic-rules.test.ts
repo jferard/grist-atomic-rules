@@ -33,6 +33,7 @@ describe("Full test", () => {
             }
             return {
                 resource: parseInt(row["resource"]),
+                aclFormula: row["aclFormula"],
                 aclFormulaParsed: json,
                 permissionsText: row["permissionsText"],
                 memo: row["memo"],
@@ -78,6 +79,7 @@ describe("Full test", () => {
                 return {
                     id: [1],
                     resource: [2],
+                    aclFormula: ["true"],
                     aclFormulaParsed: ['["Const", true]'],
                     permissionsText: ["+R"],
                     memo: ["Test"],

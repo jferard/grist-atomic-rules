@@ -12,6 +12,7 @@ describe("RulesExporter", () => {
                 return {
                     id: [1],
                     resource: [2],
+                    aclFormula: ["true"],
                     aclFormulaParsed: ['["Const", true]'],
                     permissionsText: ["+R"],
                     memo: ["Read all"],
@@ -36,6 +37,7 @@ describe("RulesExporter", () => {
                 return {
                     id: [1],
                     resource: [2],
+                    aclFormula: [""], // no formula
                     aclFormulaParsed: [""], // no formula
                     permissionsText: ["+R"],
                     memo: ["Empty formula"],
@@ -60,6 +62,7 @@ describe("RulesExporter", () => {
                 return {
                     id: [1],
                     resource: [2],
+                    aclFormula: ["true"],
                     aclFormulaParsed: ['["Const", true]'],
                     permissionsText: ["+R"],
                     memo: ["memo"],

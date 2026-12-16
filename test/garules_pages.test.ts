@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import {expect, mockObject} from "earl";
 import {JSDOM} from "jsdom";
-import {AtomicRule, OneColResource, Permission, RawNode,} from "../src/garules-common";
+import {ACLRule, AtomicRule, OneColResource, Permission, RawNode,} from "../src/garules-common";
 import {GARHTMLPageHandler} from "../src/garules-page";
 
 describe("GARHTMLPageHandler", () => {
@@ -31,26 +31,21 @@ describe("GARHTMLPageHandler", () => {
 
     it("covers addRulesToTable, addFilters, checkboxes, All/Clear buttons, and RulesMatcher", () => {
         const doc = setupDom();
-        let rule1 = new AtomicRule(
-            [{value: "user.Email == 'a'", objDeps: new Set(["user"]), node: mockObject<RawNode>()}],
-            Permission.of("R", true),
-            new OneColResource("Table1", "Col1"),
-            [{value: "rec.X == 1", objDeps: new Set(["rec"]), node: mockObject<RawNode>()}],
-            "",
-            1,
-            new Set(["ACL001"])
-        );
+        let rule1 = new AtomicRule([{
+            value: "user.Email == 'a'",
+            objDeps: new Set(["user"]),
+            node: mockObject<RawNode>()
+        }], Permission.of("R", true), new OneColResource("Table1", "Col1"), [{
+            value: "rec.X == 1",
+            objDeps: new Set(["rec"]),
+            node: mockObject<RawNode>()
+        }], "", 1, mockObject<ACLRule>(), new Set(["ACL001"]));
         let rule2 = new AtomicRule(
             [],
             Permission.of("R", true),
-            new OneColResource("Table1", "*"),
-            [],
-            "test memo",
-            2,
-            new Set([])
-        );
-        const rules = [rule1, rule2,
-        ];
+            new OneColResource("Table1", "*"), [],
+            "test memo", 2, mockObject<ACLRule>(), new Set([]));
+        const rules = [rule1, rule2];
 
         const handler = new GARHTMLPageHandler(doc, rules);
         handler.addRulesToTable();

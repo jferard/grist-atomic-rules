@@ -12,7 +12,8 @@ describe("RowsFactory", () => {
                     return {
                         id: [1],
                         resource: [2],
-                        aclFormulaParsed: [""], // line 627-628
+                        aclFormula: [""],
+                        aclFormulaParsed: [""],
                         permissionsText: ["+R"],
                         memo: ["ok"],
                         rulePos: [0.5],

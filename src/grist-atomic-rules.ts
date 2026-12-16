@@ -34,11 +34,11 @@ import {
     gtNodeType,
     inNodeType,
     isCrudLitteral,
+    isJSONPrimitive,
     isLeaf,
     isNodeTypeCode,
     JSONPrimitive,
     JSONType,
-    isJSONPrimitive,
     Leaf,
     listNodeType,
     ltENodeType,
@@ -62,6 +62,7 @@ import {createRulesLinter} from "./garules-lint";
 /** straight from the table */
 export interface RawACLRule {
     resource: number;
+    aclFormula: string;
     aclFormulaParsed: JSONType;
     permissionsText: string; // eg. "+CRU-D"
     memo: string;
@@ -99,38 +100,38 @@ export function parseACLPermissionsText(text: string | null): Set<Permission> {
 const DEFAULT_POS = 9999;
 
 const DEFAULT_ACL_RULES: ACLRule[] = [
-    new ACLRule(
-        new Resource("*", ["*"]),
-        {
-            value: "user.Access == OWNER", objDeps: new Set(["user"]), node: RawNode.of(
-                "Eq", [RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]), RawNode.of("Name", ["OWNER"])]
-            )
-        },
-        parseACLPermissionsText("+CRUD"),
-        "fixed default rules (OWNER)",
-        DEFAULT_POS
-    ),
-    new ACLRule(
-        new Resource("*", ["*"]),
-        {value: "user.Access == EDITOR", objDeps: new Set(["user"]), node: RawNode.of("Eq", [])},
-        parseACLPermissionsText("+CRUD"),
-        "fixed default rules (EDITOR)",
-        DEFAULT_POS
-    ),
-    new ACLRule(
-        new Resource("*", ["*"]),
-        {value: "user.Access == VIEWER", objDeps: new Set(["user"]), node: RawNode.of("Eq", [])},
-        parseACLPermissionsText("+R-CUD"),
-        "fixed default rules (VIEWER)",
-        DEFAULT_POS
-    ),
-    new ACLRule(
-        new Resource("*", ["*"]),
-        {value: "*", objDeps: new Set(), node: RawNode.of("Eq", [])},
-        parseACLPermissionsText("-CRUD"),
-        "fixed default rules (all)",
-        DEFAULT_POS
-    ),
+    new ACLRule(new Resource("*", ["*"]), {
+        value: "user.Access == OWNER",
+        objDeps: new Set(["user"]),
+        node: RawNode.of("Eq", [
+            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
+            RawNode.of("Name", ["OWNER"])
+        ])
+    }, parseACLPermissionsText("+CRUD"), "fixed default rules (OWNER)", DEFAULT_POS, "user.Access == OWNER"),
+    new ACLRule(new Resource("*", ["*"]), {
+        value: "user.Access == EDITOR",
+        objDeps: new Set(["user"]),
+        node: RawNode.of("Eq", [
+            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
+            RawNode.of("Name", ["EDITOR"])
+        ])
+    }, parseACLPermissionsText("+CRUD"), "fixed default rules (EDITOR)", DEFAULT_POS, "user.Access == EDITOR"),
+    new ACLRule(new Resource("*", ["*"]), {
+        value: "user.Access == VIEWER",
+        objDeps: new Set(["user"]),
+        node: RawNode.of("Eq", [
+            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
+            RawNode.of("Name", ["EDITOR"])
+        ])
+    }, parseACLPermissionsText("+R-CUD"), "fixed default rules (VIEWER)", DEFAULT_POS, "user.Access == VIEWER"),
+    new ACLRule(new Resource("*", ["*"]), {
+        value: "*",
+        objDeps: new Set(),
+        node: RawNode.of("Eq", [
+            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
+            RawNode.of("Name", ["EDITOR"])
+        ])
+    }, parseACLPermissionsText("-CRUD"), "fixed default rules (all)", DEFAULT_POS, ""),
 ];
 
 
@@ -321,10 +322,7 @@ export class RawACLRuleProcessor {
         }
         let finalNode = this.#extractNode(rawRule);
         const permissions = parseACLPermissionsText(rawRule.permissionsText);
-        const memo = rawRule.memo;
-        const pos = rawRule.rulePos;
-
-        return new ACLRule(resource, finalNode, permissions, memo, pos);
+        return new ACLRule(resource, finalNode, permissions, rawRule.memo, rawRule.rulePos, rawRule.aclFormula);
     }
 
     #extractNode(rawRule: RawACLRule): NaryNodeOrLeaf {
@@ -367,7 +365,7 @@ export class RulesAtomizer {
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.pos, new Set(aclRule.linterCodes)));
+                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.pos, aclRule, new Set(aclRule.linterCodes)));
             }
         }
         return result;
@@ -665,7 +663,7 @@ export class RulesFactory {
         return rawResources;
     }
 
-    async readRawRules(docApi: grist.GristDocAPI) {
+    async readRawRules(docApi: grist.GristDocAPI): Promise<RawACLRule[]> {
         const rulesTable = await docApi.fetchTable("_grist_ACLRules");
         const rawRules: RawACLRule[] = [];
         rulesTable.id.forEach((_id: number, index: number) => {
@@ -678,6 +676,7 @@ export class RulesFactory {
             }
             const rawRule = {
                 resource: rulesTable.resource[index] as number,
+                aclFormula: rulesTable.aclFormula[index] as string,
                 aclFormulaParsed: json,
                 permissionsText: rulesTable.permissionsText[index] as string,
                 memo: rulesTable.memo[index] as string,
