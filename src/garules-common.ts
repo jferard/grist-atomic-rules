@@ -1,6 +1,11 @@
 export type JSONPrimitive = null | boolean | number | string;
 export type JSONType = JSONPrimitive | JSONType[] | { [key: string]: JSONType };
 
+export function isJSONPrimitive(jsonValue: unknown): jsonValue is JSONPrimitive {
+    return jsonValue === null || typeof jsonValue === "boolean" ||
+        typeof jsonValue === "number" || typeof jsonValue === "string";
+}
+
 export const compareStrings = new Intl.Collator().compare;
 
 export const LINTER_CODES: Record<string, string> = {
@@ -138,6 +143,15 @@ export class RawNode {
     static of(code: NodeTypeCode, children: Array<RawNodeOrPrimitive>): RawNode {
         return new RawNode(nodeTypeByCode[code], children);
     }
+
+    hasPriorityOver(child: RawNodeOrPrimitive): boolean {
+        if (isJSONPrimitive(child)) {
+            return false;
+        } else {
+            return this.nodeType.priority < child.nodeType.priority;
+        }
+    }
+
 }
 
 export type RawNodeOrPrimitive = RawNode | JSONPrimitive;

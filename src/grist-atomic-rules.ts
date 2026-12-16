@@ -38,6 +38,7 @@ import {
     isNodeTypeCode,
     JSONPrimitive,
     JSONType,
+    isJSONPrimitive,
     Leaf,
     listNodeType,
     ltENodeType,
@@ -57,11 +58,6 @@ import {
     Resource
 } from "./garules-common";
 import {createRulesLinter} from "./garules-lint";
-
-function isJSONPrimitive(jsonValue: unknown): jsonValue is JSONPrimitive {
-    return jsonValue === null || typeof jsonValue === "boolean" ||
-        typeof jsonValue === "number" || typeof jsonValue === "string";
-}
 
 /** straight from the table */
 export interface RawACLRule {
@@ -486,11 +482,27 @@ export class LeafTranslator {
 
     private translateBinaryOp(node: RawNode): Leaf {
         node.assertBinary();
-        const left = this.replaceLeaves(node.children[0]) as Leaf;
-        const right = this.replaceLeaves(node.children[1]) as Leaf;
+        const leftNode = node.children[0];
+        const left = this.replaceLeaves(leftNode) as Leaf;
+        let leftValue;
+        if (node.hasPriorityOver(leftNode)) {
+            leftValue = `(${left.value})`;
+        } else {
+            leftValue = left.value; // should not happen: every other operator has precedence.
+        }
+
+        let rightNode = node.children[1];
+        const right = this.replaceLeaves(rightNode) as Leaf;
+        let rightValue;
+        if (node.hasPriorityOver(rightNode)) {
+            rightValue = `(${right.value})`;
+        } else {
+            rightValue = right.value; // should not happen: every other operator has precedence.
+        }
+
         const operator = node.nodeType.operator!;
         return {
-            value: `${left.value} ${operator} ${right.value}`,
+            value: `${leftValue} ${operator} ${rightValue}`,
             objDeps: new Set([...left.objDeps, ...right.objDeps]),
             node: node,
         };
@@ -501,14 +513,14 @@ export class LeafTranslator {
         let child = node.children[0];
         const inner = this.replaceLeaves(child) as Leaf;
         const operator = node.nodeType.operator;
-        let value;
-        if (this.hasPriorityOverNot(child)) {
-            value = `${operator} ${inner.value}`;
+        let childValue;
+        if (node.hasPriorityOver(child)) {
+            childValue = `(${inner.value})`;
         } else {
-            value = `${operator} (${inner.value})`; // should not happen: every other operator has precedence.
+            childValue = inner.value; // should not happen: every other operator has precedence.
         }
         return {
-            value: value,
+            value: `${operator} ${childValue}`,
             objDeps: new Set(inner.objDeps),
             node: node,
         };
@@ -545,14 +557,6 @@ export class LeafTranslator {
             // primitive JSON
             return {value: String(node), objDeps: new Set(), node: node};
         }
-    }
-
-    private hasPriorityOverNot(child: RawNodeOrPrimitive) {
-        if (isJSONPrimitive(child)) {
-            return true;
-        }
-        // https://docs.python.org/3/reference/expressions.html#operator-precedence
-        return child.nodeType.priority < notNodeType.priority;
     }
 }
 

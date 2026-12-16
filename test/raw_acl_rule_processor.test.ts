@@ -1,9 +1,6 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
-import {
-    parseACLPermissionsText, RawACLRule,
-    RawACLRuleProcessor,
-} from "../src/grist-atomic-rules";
+import {parseACLPermissionsText, RawACLRule, RawACLRuleProcessor,} from "../src/grist-atomic-rules";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 import {assertNonNull} from "./tests_helper";
 import {Permission, Resource} from "../src/garules-common";

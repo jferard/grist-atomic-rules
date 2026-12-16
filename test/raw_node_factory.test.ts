@@ -1,7 +1,7 @@
-import {RawNodeFactory} from "../src/grist-atomic-rules";
+import {RawACLRule, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
-import {RawNode} from "../src/garules-common";
+import {JSONType, RawNode, Resource} from "../src/garules-common";
 
 describe("RawNode", () => {
     it("Validates child counts on unary and binary assertions (error)", () => {
@@ -96,5 +96,14 @@ describe("RawNodeFactory", () => {
             ])
         );
     });
-});
 
+    it ("Parses an empty List", () => {
+        const parsed: JSONType = ["Gt", ["Attr", ["Name", "rec"], "actions"], ["List"]];
+        const factory = new RawNodeFactory();
+        const rawNode = factory.toRawNode(parsed);
+        expect(rawNode).toEqual(RawNode.of("Gt", [
+            RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "actions"]),
+            RawNode.of("List", [])
+        ]));
+    });
+});

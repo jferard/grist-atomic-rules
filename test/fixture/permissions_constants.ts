@@ -1,4 +1,6 @@
-export const PERMISSIONS = ["And",
+import {JSONType} from "../../src/garules-common";
+
+export const PERMISSIONS: JSONType = ["And",
     ["Or",
         ["In", ["Attr", ["Attr", ["Name", "user"], "Team"], "PROFIL_CODE"], ["List", ["Const", "WSER"]]],
         ["And", ["Eq", ["Attr", ["Attr", ["Name", "user"], "Team"], "PROFIL_CODE"], ["Const", "VSER"]],
