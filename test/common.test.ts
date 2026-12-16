@@ -49,4 +49,21 @@ describe("Permission", () => {
         const pReadTrue = Permission.of("R", true);
         expect(Permission.cmp(pCreateTrue, pReadTrue)).toEqual(-1);
     });
+
+    it("checks permissions summary", () => {
+        const pCreateTrue = Permission.of("C", true);
+        const pReadTrue = Permission.of("R", true);
+        const pUpdateFalse = Permission.of("U", false);
+        let summary = Permission.summary(new Set([pUpdateFalse, pCreateTrue, pReadTrue]));
+        expect(summary).toEqual("+C+R-U____");
+    });
+
+    it("checks permissions summary 2", () => {
+        const pCreateFalse = Permission.of("C", false);
+        const pUpdateFalse = Permission.of("U", false);
+        const pDeleteFalse = Permission.of("D", false);
+        let summary = Permission.summary(new Set([pUpdateFalse, pDeleteFalse, pCreateFalse]));
+        expect(summary).toEqual("-C__-U-D__");
+    });
+
 });

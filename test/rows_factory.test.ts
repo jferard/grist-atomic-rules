@@ -19,11 +19,11 @@ describe("RowsFactory", () => {
         const rows = factory.atomicRulesToCSVRows(atomicRules);
 
         // Row 0 is header
-        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter"]);
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter", "ParentRule"]);
 
         // Check custom rule rows (note: expression contains both 'rec' and 'user', so #findUsersAndRecs puts it in 'recs')
-        expect(rows[1]).toEqual(["1", "*", "Delete", "Tasks", "title", "rec.owner == user.id", "❌", "Owner access", ""]);
-        expect(rows[2]).toEqual(["2", "*", "Read", "Tasks", "title", "rec.owner == user.id", "✅", "Owner access", "ACL201"]);
+        expect(rows[1]).toEqual(["1", "*", "Delete", "Tasks", "title", "rec.owner == user.id", "❌", "Owner access", "", "Tasks[title]/rec.owner == user.id/__+R__-D__"]);
+        expect(rows[2]).toEqual(["2", "*", "Read", "Tasks", "title", "rec.owner == user.id", "✅", "Owner access", "ACL201", "Tasks[title]/rec.owner == user.id/__+R__-D__"]);
 
         // Remaining rows are the 4 default rules (4 permissions each = 16 rows) -> total 1 header + 2 custom + 16 default = 19 rows
         expect(rows.length).toEqual(19);

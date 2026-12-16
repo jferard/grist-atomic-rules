@@ -1,4 +1,4 @@
-import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, LINTER_CODES} from "./garules-common";
+import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, LINTER_CODES, Permission} from "./garules-common";
 import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME, RowsFactory} from "./grist-atomic-rules";
 
 type Filters = {
@@ -71,8 +71,13 @@ export class GARHTMLPageHandler {
         const template = this.doc.getElementById('acl-row-tpl') as HTMLTemplateElement;
 
         const children: HTMLTableRowElement[] = [];
-        this.atomicRules.forEach((rule) => {
+        this.atomicRules.forEach((rule: AtomicRule, index: number) => {
             const clone = template.content.cloneNode(true) as HTMLTableRowElement;
+
+            const parentCell = clone.querySelector(`[data-field="parent"]`) as HTMLTableCellElement;
+            const button = parentCell.querySelector("button") as HTMLButtonElement;
+            button.ariaLabel = "Parent of the current rule";
+            button.dataset.row = String(index);
 
             const usersCell = clone.querySelector(`[data-field="user"]`) as HTMLTableCellElement;
             usersCell.textContent = RowsFactory.toExpression(rule.users);
@@ -385,6 +390,46 @@ export class GARHTMLPageHandler {
             const visible = rulesMatcher.match(rule);
             htmlRow.hidden = !visible;
         });
+    }
+
+    addParentRules() {
+        const infoWindow = this.doc.getElementById('center-info-window') as HTMLDialogElement;
+        const windowBody = this.doc.getElementById('info-window-body') as HTMLDivElement;
+        const closeBtn = this.doc.getElementById('close-window-btn') as HTMLButtonElement;
+
+        const infoTemplate = this.doc.getElementById("row-detail-tpl") as HTMLTemplateElement;
+
+        this.tableBody.addEventListener('click', (event: MouseEvent) => {
+            // closest parent of class info trigger
+            const trigger = (event.target as HTMLElement).closest('.info-trigger') as HTMLButtonElement;
+            if (!trigger) {
+                return;
+            }
+
+            const index = parseInt(trigger.dataset.row!);
+            const parentRule = this.atomicRules[index].parentRule;
+            const infoClone = infoTemplate.content.cloneNode(true) as HTMLDivElement;
+            const spans = infoClone.querySelectorAll<HTMLSpanElement>("span");
+            spans[0].textContent = parentRule.resource.tableId;
+            spans[1].textContent = parentRule.resource.colIds.join(", ");
+            spans[2].textContent = parentRule.aclFormula;
+            spans[3].textContent = Permission.summary(parentRule.permissions);
+
+            windowBody.innerHTML = '';
+            windowBody.appendChild(infoClone);
+            infoWindow.showModal();
+        });
+
+        // Close when clicking anywhere outside the window
+        // Because info window covers the whole window, the modal itself is a child.
+        infoWindow.addEventListener('click', (event: MouseEvent) => {
+            if (event.target === infoWindow) {
+                infoWindow.close();
+            }
+        });
+
+        // Close on '✕' button
+        closeBtn.addEventListener('click', () => infoWindow.close());
     }
 }
 

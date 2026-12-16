@@ -16,10 +16,12 @@
     <p>Click on the "Export" button to generate atomic rules document.
       <button class="nice-btn" id="export">Export</button>
     </p>
+
     <div id="table-container">
       <table id="atomic-rules-table">
         <caption>Document Atomic Rules</caption>
         <colgroup>
+          <col style="width: 2rem;">
           <col style="width: 18rem;">
           <col style="width: 6rem;">
           <col style="width: 9rem;">
@@ -31,6 +33,7 @@
         </colgroup>
         <thead>
         <tr>
+          <th class="info-col" aria-label="Parent Rule"></th>
           <th data-filter="user">User</th>
           <th data-filter="action">Action</th>
           <th data-filter="table">Table</th>
@@ -44,11 +47,36 @@
         <tbody>
         </tbody>
       </table>
+
+      <!-- Centered Modal Window -->
+      <dialog id="center-info-window" class="info-window">
+        <div class="info-window-content">
+          <div class="info-window-header">
+            <span class="badge">Parent rule of the current row</span>
+            <button type="button" id="close-window-btn" aria-label="Close">✕</button>
+          </div>
+          <div id="info-window-body"></div>
+        </div>
+      </dialog>
+
+
     </div>
   </div>
 
+  <template id="row-detail-tpl">
+    <p><strong>Table:</strong>&nbsp;<span></span></p>
+    <p><strong>Columns:</strong>&nbsp;<span></span></p>
+    <p><strong>Condition:</strong>&nbsp;<span></span></p>
+    <p><strong>Permissions:</strong>&nbsp;<span></span></p>
+  </template>
+
   <template id="acl-row-tpl">
     <tr>
+      <td class="info-col" data-field="parent">
+        <button type="button" class="info-trigger" aria-label="Parent of the current rule" data-row="">
+          ⬆️
+        </button>
+      </td>
       <td data-field="user"></td>
       <td data-field="action"></td>
       <td data-field="table"></td>
@@ -57,6 +85,7 @@
       <td data-field="status"></td>
       <td data-field="memo"></td>
       <td data-field="linter"></td>
+      <td data-field="parent" class="info-col">
     </tr>
   </template>
 
@@ -111,6 +140,7 @@
       pageHandler.showSummary();
       pageHandler.addRulesToTable();
       pageHandler.addFilters();
+      pageHandler.addParentRules();
 
       document.addEventListener("click", (event) => {
         const target = event.target;

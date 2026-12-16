@@ -24,8 +24,8 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
 
-        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter"]);
-        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all", "ACL201"]);
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter", "ParentRule"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all", "ACL201", "Items[*]/true/__+R______"]);
     });
 
     it("Handles empty aclFormulaParsed strings in buildRows", async () => {
@@ -49,8 +49,8 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
 
-        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter"]);
-        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Empty formula", "ACL201"]);
+        expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter", "ParentRule"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "*", "✅", "Empty formula", "ACL201", "Items[*]//__+R______"]);
     });
 
     it("covers RulesExporter and exportRules", async () => {
@@ -74,24 +74,24 @@ describe("RulesExporter", () => {
         const exporter = new RulesExporter();
         const rows = await exporter.buildRows(mockDocApi);
         expect(rows).toEqual([
-            ['N',      'User', 'Action', 'Table', 'Column', 'Expression', 'Status', 'Memo', 'Linter'],
-            ['1',      '*', 'Read',   'Table1', '*',      'true', '✅',     'memo', 'ACL201'],
-            ['2', 'user.Access == OWNER', 'Create', '*', '*', '*', '✅', 'fixed default rules (OWNER)', ''],
-            ['3', 'user.Access == OWNER', 'Delete', '*', '*', '*', '✅', 'fixed default rules (OWNER)', ''],
-            ['4', 'user.Access == OWNER', 'Read', '*', '*', '*', '✅', 'fixed default rules (OWNER)', ''],
-            ['5', 'user.Access == OWNER', 'Update', '*', '*', '*', '✅', 'fixed default rules (OWNER)', ''],
-            ['6', 'user.Access == EDITOR', 'Create', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', ''],
-            ['7', 'user.Access == EDITOR', 'Delete', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', ''],
-            ['8', 'user.Access == EDITOR', 'Read', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', ''],
-            ['9', 'user.Access == EDITOR', 'Update', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', ''],
-            ['10', 'user.Access == VIEWER', 'Create', '*', '*', '*', '❌', 'fixed default rules (VIEWER)', ''],
-            ['11', 'user.Access == VIEWER', 'Delete', '*', '*', '*', '❌', 'fixed default rules (VIEWER)', ''],
-            ['12', 'user.Access == VIEWER', 'Read', '*', '*', '*', '✅', 'fixed default rules (VIEWER)', ''],
-            ['13', 'user.Access == VIEWER', 'Update', '*', '*', '*', '❌', 'fixed default rules (VIEWER)', ''],
-            ['14', '*', 'Create', '*', '*', '*', '❌', 'fixed default rules (all)', ''],
-            ['15', '*', 'Delete', '*', '*', '*', '❌', 'fixed default rules (all)', ''],
-            ['16', '*', 'Read', '*', '*', '*', '❌', 'fixed default rules (all)', ''],
-            ['17', '*', 'Update', '*', '*', '*', '❌', 'fixed default rules (all)', '']
+            ['N',      'User', 'Action', 'Table', 'Column', 'Expression', 'Status', 'Memo', 'Linter', "ParentRule"],
+            ['1',      '*', 'Read',   'Table1', '*',      'true', '✅',     'memo', 'ACL201', "Table1[*]/true/__+R______"],
+            ['2', 'user.Access == OWNER', 'Create', '*', '*', '*', '✅', 'fixed default rules (OWNER)', '', "*[*]/user.Access == OWNER/+C+R+U+D__"],
+            ['3', 'user.Access == OWNER', 'Delete', '*', '*', '*', '✅', 'fixed default rules (OWNER)', '', "*[*]/user.Access == OWNER/+C+R+U+D__"],
+            ['4', 'user.Access == OWNER', 'Read', '*', '*', '*', '✅', 'fixed default rules (OWNER)', '', "*[*]/user.Access == OWNER/+C+R+U+D__"],
+            ['5', 'user.Access == OWNER', 'Update', '*', '*', '*', '✅', 'fixed default rules (OWNER)', '', "*[*]/user.Access == OWNER/+C+R+U+D__"],
+            ['6', 'user.Access == EDITOR', 'Create', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],
+            ['7', 'user.Access == EDITOR', 'Delete', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],
+            ['8', 'user.Access == EDITOR', 'Read', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],
+            ['9', 'user.Access == EDITOR', 'Update', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],
+            ['10', 'user.Access == VIEWER', 'Create', '*', '*', '*', '❌', 'fixed default rules (VIEWER)', '', "*[*]/user.Access == VIEWER/-C+R-U-D__"],
+            ['11', 'user.Access == VIEWER', 'Delete', '*', '*', '*', '❌', 'fixed default rules (VIEWER)', '', "*[*]/user.Access == VIEWER/-C+R-U-D__"],
+            ['12', 'user.Access == VIEWER', 'Read', '*', '*', '*', '✅', 'fixed default rules (VIEWER)', '', "*[*]/user.Access == VIEWER/-C+R-U-D__"],
+            ['13', 'user.Access == VIEWER', 'Update', '*', '*', '*', '❌', 'fixed default rules (VIEWER)', '', "*[*]/user.Access == VIEWER/-C+R-U-D__"],
+            ['14', '*', 'Create', '*', '*', '*', '❌', 'fixed default rules (all)', '', "*[*]//-C-R-U-D__"],
+            ['15', '*', 'Delete', '*', '*', '*', '❌', 'fixed default rules (all)', '', "*[*]//-C-R-U-D__"],
+            ['16', '*', 'Read', '*', '*', '*', '❌', 'fixed default rules (all)', '', "*[*]//-C-R-U-D__"],
+            ['17', '*', 'Update', '*', '*', '*', '❌', 'fixed default rules (all)', '', "*[*]//-C-R-U-D__"]
         ]);
     });
 });

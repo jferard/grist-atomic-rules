@@ -304,6 +304,25 @@ export class Permission {
             return c;
         }
     }
+
+    static summary(permissions: Set<Permission>) {
+        const valueByCode = new Map<string, boolean>();
+        permissions.forEach(p => {
+            valueByCode.set(p.code, p.value);
+        });
+
+        const L = [];
+        for (const ch of ["C", "R", "U", "D", "S"]) {
+            const v = valueByCode.get(ch);
+            if (v === undefined) {
+                L.push("__");
+            } else {
+                L.push(v ? "+" : "-");
+                L.push(ch);
+            }
+        }
+        return L.join("");
+    }
 }
 
 
@@ -379,6 +398,10 @@ export class ACLRule {
         this.aclFormula = aclFormula;
         this.linterCodes = linterCodes;
     }
+
+    summary(): string {
+        return `${this.resource.summary()}/${this.aclFormula}/${Permission.summary(this.permissions)}`;
+    }
 }
 
 
@@ -389,6 +412,10 @@ export class Resource {
     constructor(tableId: string, colIds: string[]) {
         this.tableId = tableId;
         this.colIds = colIds;
+    }
+
+    summary(): string {
+        return `${this.tableId}[${this.colIds.join("|")}]`;
     }
 }
 

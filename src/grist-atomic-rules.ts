@@ -603,6 +603,7 @@ export class RowsFactory {
             "Status",
             "Memo",
             "Linter",
+            "ParentRule",
         ];
         rows.push(header);
 
@@ -629,7 +630,8 @@ export class RowsFactory {
             recExpression,
             rule.permission.value ? ALLOWED : FORBIDDEN,
             rule.memo,
-            rule.sortedLinterCodes.join(" ")
+            rule.sortedLinterCodes.join(" "),
+            rule.parentRule.summary(),
         ];
     }
 
