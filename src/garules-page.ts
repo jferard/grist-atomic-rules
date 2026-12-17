@@ -452,6 +452,8 @@ export class GARHTMLPageHandler {
                 }
             }
 
+            spans[8].textContent = parentRule.memo;
+
             windowBody.innerHTML = '';
             windowBody.appendChild(infoClone);
             infoWindow.showModal();
