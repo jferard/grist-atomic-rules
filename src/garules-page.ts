@@ -419,9 +419,38 @@ export class GARHTMLPageHandler {
             const infoClone = infoTemplate.content.cloneNode(true) as HTMLDivElement;
             const spans = infoClone.querySelectorAll<HTMLSpanElement>("span");
             spans[0].textContent = parentRule.resource.tableId;
+            spans[0].className = "parent-info";
             spans[1].textContent = parentRule.resource.colIds.join(", ");
+            spans[1].className = "parent-info";
             spans[2].textContent = parentRule.aclFormula;
-            spans[3].textContent = Permission.summary(parentRule.permissions);
+            spans[2].className = "parent-info";
+
+            const valueByCode = new Map<string, boolean>();
+            parentRule.permissions.forEach(p => {
+                valueByCode.set(p.code, p.value);
+            });
+
+            for (const ch of ["R", "C", "U", "D", "S"]) {
+                const pSpan = infoClone.querySelector(`#p${ch}`)!;
+                const value = valueByCode.get(ch);
+                switch (value) {
+                    case undefined:
+                        pSpan.className = "neutral parent-info";
+                        pSpan.textContent = "  ";
+                        pSpan.ariaLabel = `no decision: ${ch}`;
+                        break;
+                    case true:
+                        pSpan.className = "positive parent-info";
+                        pSpan.textContent = `+${ch}`;
+                        pSpan.ariaLabel = `positive: ${ch}`;
+                        break;
+                    case false:
+                        pSpan.className = "negative parent-info";
+                        pSpan.textContent = `-${ch}`;
+                        pSpan.ariaLabel = `negative: ${ch}`;
+                        break;
+                }
+            }
 
             windowBody.innerHTML = '';
             windowBody.appendChild(infoClone);

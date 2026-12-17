@@ -203,3 +203,19 @@ tr[hidden] {
     font-size: 1rem;
     color: var(--grist-theme-bg-default, #ffffff);
 }
+
+.parent-info {
+    font-family: monospace;
+}
+
+.neutral { background-color: lightgray; }
+.positive { background-color: lightgreen; }
+.negative { background-color: #ff7f7f; }
+
+.neutral, .positive, .negative {
+    white-space: pre;
+    font-size: 120%;
+    margin: 0.2rem 0.2rem;
+    padding: 0.2rem 0.2rem;
+    border-radius: 4px;
+}
