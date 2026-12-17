@@ -209,6 +209,15 @@ export function isLeaf(node: NodeOrLeaf | FinalNodeOrLeaf): node is Leaf {
     return "value" in node;
 } // https://github.com/gristlabs/grist-core/blob/main/sandbox/grist/predicate_formula.py#L18
 
+export function leavesToExpression(leaves: Leaf[]): string {
+    if (leaves.length > 0) {
+        return leaves.map((leaf) => leaf.value).join(" and ");
+    } else {
+        return "*";
+    }
+}
+
+
 export function asFinal(node: NaryNode | FinalNode | Leaf): FinalNodeOrLeaf {
     if (isLeaf(node) || node instanceof FinalNode) {
         return node;
@@ -270,6 +279,10 @@ export function isCrudLitteral(ch: string): ch is CrudLitteral {
     return ["C", "R", "U", "D", "S"].includes(ch);
 }
 
+export function cmpCrudLitteral(c1: CrudLitteral, c2: CrudLitteral) {
+    return "CRUDS".indexOf(c1) - "CRUDS".indexOf(c2);
+}
+
 export class Permission {
     private static pool = new Map<CrudLitteral, Map<boolean, Permission>>();
     readonly code: CrudLitteral;
@@ -326,6 +339,19 @@ export class Permission {
 }
 
 
+function cmpLeaves(leaves1: Leaf[], leaves2: Leaf[]) {
+    for (const [index, leaf1] of leaves1.entries()) {
+       if (index >= leaves2.length) {
+           return -1;
+       }
+       const leaf2 = leaves2[index];
+       const cmp = compareStrings(leaf1.value, leaf2.value);
+       if (cmp != 0) {
+           return cmp;
+       }
+    }
+    return leaves2.length - leaves1.length;
+}
 
 /** Represents an atomic rule */
 export class AtomicRule {
@@ -333,18 +359,18 @@ export class AtomicRule {
     permission: Permission;
     resource: OneColResource;
     recs: Leaf[];
-    memo: string;
-    pos: number;
+    memo: string;  // TODO : getter
+    rulePos: number;  // TODO : getter
     parentRule: ACLRule;
-    linterCodes: Set<LinterCode>;
+    linterCodes: Set<LinterCode>; // TODO : keep separate from parent linterCodes
 
-    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, pos: number, parentRule: ACLRule, linterCodes: Set<LinterCode> = new Set()) {
+    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, rulePos: number, parentRule: ACLRule, linterCodes: Set<LinterCode> = new Set()) {
         this.users = users;
         this.recs = recs;
         this.resource = resource;
         this.permission = permission;
         this.memo = memo;
-        this.pos = pos;
+        this.rulePos = rulePos;
         this.parentRule = parentRule;
         this.linterCodes = linterCodes;
     }
@@ -360,7 +386,17 @@ export class AtomicRule {
             return cmpCol;
         }
 
-        return 0;
+        const cmpPos = a.rulePos - b.rulePos;
+        if (cmpPos !== 0) {
+            return cmpPos;
+        }
+
+        const cmpUser = cmpLeaves(a.users, b.users);
+        if (cmpUser !== 0) {
+            return cmpUser;
+        }
+
+        return cmpCrudLitteral(a.permission.code, b.permission.code);
     }
 
     hasSameUsers(other: AtomicRule): boolean {
@@ -385,16 +421,16 @@ export class ACLRule {
     node: NaryNodeOrLeaf;
     permissions: Set<Permission>;
     memo: string;
-    pos: number;
+    rulePos: number;
     aclFormula: string;
     linterCodes: Set<LinterCode>;
 
-    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, pos: number, aclFormula: string, linterCodes: Set<LinterCode> = new Set()) {
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, rulePos: number, aclFormula: string, linterCodes: Set<LinterCode> = new Set()) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
         this.memo = memo;
-        this.pos = pos;
+        this.rulePos = rulePos;
         this.aclFormula = aclFormula;
         this.linterCodes = linterCodes;
     }

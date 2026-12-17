@@ -1,36 +1,63 @@
-import {expect} from "earl";
-import {OneColResource, Permission, AtomicRule, RawNode, Leaf} from "../src/garules-common";
+import {expect, mockObject} from "earl";
+import {ACLRule, AtomicRule, Leaf, leavesToExpression, OneColResource, Permission, RawNode} from "../src/garules-common";
 
 describe("Misc tests", () => {
+    function checkSortedRules(rules: AtomicRule[]) {
+        // we check *every* possible comparison
+        rules.forEach((rule, index) => {
+            expect(AtomicRule.compare(rule, rule)).toEqual(0);
+            for (const otherRule of rules.slice(index + 1)) {
+                expect(AtomicRule.compare(rule, otherRule)).toBeLessThan(0);
+                expect(-AtomicRule.compare(otherRule, rule)).toBeLessThan(0);
+            }
+        });
+    }
+
     it("Sorts alphabetically with '*' always placed last", () => {
         let node = {
             value: "*",
             objDeps: new Set(),
             node: ""
         } as Leaf;
-        const ruleA = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "col1"), [node], "", 1);
-        const ruleStarCol = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "*"), [node], "", 2);
-        const ruleStarTable = new AtomicRule([node], Permission.of("R", true), new OneColResource("*", "*"), [node], "", 3);
+        const ruleA = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "col1"), [node], "", 3, mockObject<ACLRule>());
+        const ruleStarCol = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "*"), [node], "", 2, mockObject<ACLRule>());
+        const ruleStarTable = new AtomicRule([node], Permission.of("R", true), new OneColResource("*", "*"), [node], "", 1, mockObject<ACLRule>());
 
-        const sorted = [ruleStarTable, ruleStarCol, ruleA].sort(AtomicRule.compare);
-        expect(sorted).toEqual([ruleA, ruleStarCol, ruleStarTable]);
+        checkSortedRules([ruleA, ruleStarCol, ruleStarTable]);
     });
 
-    it("Returns 0 when comparing two rules on the exact same table and column", () => {
-        const res = new OneColResource("TableA", "col1");
-        let nodeA = {
-            value: "a",
+    it("Compares rules order in the same table", () => {
+        let node = {
+            value: "*",
             objDeps: new Set(),
-            node: RawNode.of("Name", ["a"])
+            node: ""
         } as Leaf;
-        let nodeB = {
-            value: "a",
-            objDeps: new Set(),
-            node: RawNode.of("Name", ["b"])
-        } as Leaf;
-        const rule1 = new AtomicRule([nodeA], Permission.of("R", true), res, [nodeA], "", 1);
-        const rule2 = new AtomicRule([nodeB], Permission.of("R", true), res, [nodeB], "", 2);
+        const ruleA1 = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "col1"), [node], "", 1, mockObject<ACLRule>());
+        const ruleA2 = new AtomicRule([node], Permission.of("C", true), new OneColResource("TableA", "col1"), [node], "", 2, mockObject<ACLRule>());
+        const ruleA3 = new AtomicRule([node], Permission.of("U", true), new OneColResource("TableA", "col1"), [node], "", 2, mockObject<ACLRule>());
+        const ruleA4 = new AtomicRule([node], Permission.of("D", true), new OneColResource("TableA", "col1"), [node], "", 2, mockObject<ACLRule>());
 
-        expect(AtomicRule.compare(rule1, rule2)).toEqual(0);
+        checkSortedRules([ruleA1, ruleA2, ruleA3, ruleA4]);
     });
+
+    it("Compares rules order in the same table, different users", () => {
+        let node = {
+            value: "*",
+            objDeps: new Set(),
+            node: ""
+        } as Leaf;
+        let users1 = [{value: "user.Access == EDITOR", objDeps: new Set(), node: ""}, {value: "user.Team.Status == \"Admin\""}] as Leaf[];
+        let users2 = [{value: "user.Access == EDITOR", objDeps: new Set(), node: ""}] as Leaf[];
+        let users3 = [{value: "user.Access == OWNER", objDeps: new Set(), node: ""}] as Leaf[];
+        let users4 = [{value: "user.Team.Status == \"Admin\"", objDeps: new Set(), node: ""}] as Leaf[];
+        let users5 = [] as Leaf[];
+        const ruleA1 = new AtomicRule(users1, Permission.of("R", true), new OneColResource("TableA", "col1"), [node], "", 1, mockObject<ACLRule>());
+        const ruleA2 = new AtomicRule(users2, Permission.of("R", true), new OneColResource("TableA", "col1"), [node], "", 1, mockObject<ACLRule>());
+        const ruleA3 = new AtomicRule(users3, Permission.of("R", true), new OneColResource("TableA", "col1"), [node], "", 1, mockObject<ACLRule>());
+        const ruleA4 = new AtomicRule(users4, Permission.of("C", true), new OneColResource("TableA", "col1"), [node], "", 1, mockObject<ACLRule>());
+        const ruleA5 = new AtomicRule(users5, Permission.of("D", true), new OneColResource("TableA", "col1"), [node], "", 1, mockObject<ACLRule>());
+
+        checkSortedRules([ruleA1, ruleA2, ruleA3, ruleA4, ruleA5]);
+    });
+
 });

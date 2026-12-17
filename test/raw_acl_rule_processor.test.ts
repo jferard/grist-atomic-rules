@@ -67,6 +67,6 @@ describe("RawACLRuleProcessor", () => {
         expect(result.resource.tableId).toEqual("foo");
         expect(["bar", "baz"]).toEqual(result.resource.colIds);
         expect(result.memo).toEqual("memo");
-        expect(result.pos).toEqual(1.0);
+        expect(result.rulePos).toEqual(1.0);
     });
 });

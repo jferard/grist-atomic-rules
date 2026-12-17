@@ -62,12 +62,7 @@ describe("RulesAtomizer", () => {
 
         const node = new NaryNode(orNodeType, [node1, leaf1, leaf2]);
 
-        const rule = new ACLRule(
-            new Resource("table", ["col1", "col2"]),
-            node,
-            new Set([Permission.of("C", true), Permission.of("D", false)]),
-            "memo", 1,
-            "user.Email == rec.Email and rec.N < 10 and rec.N >= 0 or user.Team.Service == rec.Service or user.Team.Role == \"ok\"");
+        const rule = new ACLRule(new Resource("table", ["col1", "col2"]), node, new Set([Permission.of("C", true), Permission.of("D", false)]), "memo", 1, "user.Email == rec.Email and rec.N < 10 and rec.N >= 0 or user.Team.Service == rec.Service or user.Team.Role == \"ok\"");
 
         const atomizer = new RulesAtomizer();
         const atomicRules = atomizer.atomizeRule(rule);

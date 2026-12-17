@@ -40,6 +40,7 @@ import {
     JSONPrimitive,
     JSONType,
     Leaf,
+    leavesToExpression,
     listNodeType,
     ltENodeType,
     ltNodeType,
@@ -365,7 +366,7 @@ export class RulesAtomizer {
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.pos, aclRule, new Set(aclRule.linterCodes)));
+                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.rulePos, aclRule, new Set(aclRule.linterCodes)));
             }
         }
         return result;
@@ -617,8 +618,8 @@ export class RowsFactory {
     }
 
     private atomicRuleToCSVRow(rule: AtomicRule, n: number) {
-        const usersExpression = RowsFactory.toExpression(rule.users);
-        const recExpression = RowsFactory.toExpression(rule.recs);
+        const usersExpression = leavesToExpression(rule.users);
+        const recExpression = leavesToExpression(rule.recs);
 
         const operation = NAME_BY_PERMISSION_CODE[rule.permission.code];
         return [
@@ -633,14 +634,6 @@ export class RowsFactory {
             rule.sortedLinterCodes.join(" "),
             rule.parentRule.summary(),
         ];
-    }
-
-    static toExpression(leaves: Leaf[]) {
-        if (leaves.length > 0) {
-            return leaves.map((leaf) => leaf.value).join(" and ");
-        } else {
-            return "*";
-        }
     }
 }
 
@@ -694,9 +687,9 @@ export class RulesFactory {
 
         // Transform raw rules
         const processor = RawACLRuleProcessor.create(resourceById);
+        const rules = processor.processRawRules(rawRules);
 
         const linter = createRulesLinter();
-        const rules = processor.processRawRules(rawRules);
         linter.lintRulesInPlace(rules);
 
         const atomicRules = new RulesAtomizer().atomizeRules(rules);

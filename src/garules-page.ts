@@ -1,4 +1,12 @@
-import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, LINTER_CODES, Permission} from "./garules-common";
+import {
+    ALLOWED,
+    AtomicRule,
+    CrudLitteral,
+    FORBIDDEN,
+    leavesToExpression,
+    LINTER_CODES,
+    Permission
+} from "./garules-common";
 import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME, RowsFactory} from "./grist-atomic-rules";
 
 type Filters = {
@@ -80,7 +88,7 @@ export class GARHTMLPageHandler {
             button.dataset.row = String(index);
 
             const usersCell = clone.querySelector(`[data-field="user"]`) as HTMLTableCellElement;
-            usersCell.textContent = RowsFactory.toExpression(rule.users);
+            usersCell.textContent = leavesToExpression(rule.users);
 
             const actionsCell = clone.querySelector(`[data-field="action"]`) as HTMLTableCellElement;
             actionsCell.textContent = NAME_BY_PERMISSION_CODE[rule.permission.code];
@@ -92,7 +100,7 @@ export class GARHTMLPageHandler {
             columnCell.textContent = rule.resource.colId;
 
             const expressionCell = clone.querySelector(`[data-field="expression"]`) as HTMLTableCellElement;
-            expressionCell.textContent = RowsFactory.toExpression(rule.recs);
+            expressionCell.textContent = leavesToExpression(rule.recs);
 
             const statusCell = clone.querySelector(`[data-field="status"]`) as HTMLTableCellElement;
             statusCell.textContent = rule.permission.value ? ALLOWED : FORBIDDEN;
