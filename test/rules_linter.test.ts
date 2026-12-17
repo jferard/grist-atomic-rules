@@ -16,12 +16,12 @@ describe("RulesLinter", () => {
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], "m", 1);
-        const r2 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], "m", 2);
-        const r3 = new AtomicRule([leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [leafRec], "m", 3);
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], "m", 4);
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], "m", 5);
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], "m", 6);
+        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
+        const r2 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
+        const r3 = new AtomicRule([leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [leafRec]);
+        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec]);
+        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec]);
+        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
 
         linter.lintAtomicRulesInPlace([r1, r2, r3, rWildCol, rWildTable, rAllUsers]);
 
@@ -38,10 +38,10 @@ describe("RulesLinter", () => {
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], "m", 1);
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], "m", 4);
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], "m", 5);
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], "m", 6);
+        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
+        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec]);
+        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec]);
+        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
 
         linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
 

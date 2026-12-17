@@ -69,18 +69,18 @@ describe("RulesAtomizer", () => {
 
         expect(node1.children.map(c => isLeaf(c))).toBeTruthy();
         expect(atomicRules).toEqual([
-            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), node1.children as Leaf[], "memo", 1, rule),
-            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), node1.children as Leaf[], "memo", 1, rule),
-            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), node1.children as Leaf[], "memo", 1, rule),
-            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col2"), node1.children as Leaf[], "memo", 1, rule),
-            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), [leaf1], "memo", 1, rule),
-            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), [leaf1], "memo", 1, rule),
-            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), [leaf1], "memo", 1, rule),
-            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col2"), [leaf1], "memo", 1, rule),
-            new AtomicRule([leaf2], Permission.of("C", true), new OneColResource("table", "col1"), [], "memo", 1, rule),
-            new AtomicRule([leaf2], Permission.of("D", false), new OneColResource("table", "col1"), [], "memo", 1, rule),
-            new AtomicRule([leaf2], Permission.of("C", true), new OneColResource("table", "col2"), [], "memo", 1, rule),
-            new AtomicRule([leaf2], Permission.of("D", false), new OneColResource("table", "col2"), [], "memo", 1, rule),
+            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), node1.children as Leaf[], rule),
+            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), node1.children as Leaf[], rule),
+            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), node1.children as Leaf[], rule),
+            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col2"), node1.children as Leaf[], rule),
+            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col1"), [leaf1], rule),
+            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col1"), [leaf1], rule),
+            new AtomicRule([], Permission.of("C", true), new OneColResource("table", "col2"), [leaf1], rule),
+            new AtomicRule([], Permission.of("D", false), new OneColResource("table", "col2"), [leaf1], rule),
+            new AtomicRule([leaf2], Permission.of("C", true), new OneColResource("table", "col1"), [], rule),
+            new AtomicRule([leaf2], Permission.of("D", false), new OneColResource("table", "col1"), [], rule),
+            new AtomicRule([leaf2], Permission.of("C", true), new OneColResource("table", "col2"), [], rule),
+            new AtomicRule([leaf2], Permission.of("D", false), new OneColResource("table", "col2"), [], rule),
         ])
     });
 });

@@ -366,7 +366,7 @@ export class RulesAtomizer {
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                result.push(new AtomicRule(users, permission, resource, recs, aclRule.memo, aclRule.rulePos, aclRule, new Set(aclRule.linterCodes)));
+                result.push(new AtomicRule(users, permission, resource, recs, aclRule, new Set(aclRule.linterCodes)));
             }
         }
         return result;

@@ -359,20 +359,27 @@ export class AtomicRule {
     permission: Permission;
     resource: OneColResource;
     recs: Leaf[];
-    memo: string;  // TODO : getter
-    rulePos: number;  // TODO : getter
     parentRule: ACLRule;
     linterCodes: Set<LinterCode>; // TODO : keep separate from parent linterCodes
 
-    constructor(users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[], memo: string, rulePos: number, parentRule: ACLRule, linterCodes: Set<LinterCode> = new Set()) {
+    constructor(
+        users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[],
+        parentRule: ACLRule, linterCodes: Set<LinterCode> = new Set()
+    ) {
         this.users = users;
         this.recs = recs;
         this.resource = resource;
         this.permission = permission;
-        this.memo = memo;
-        this.rulePos = rulePos;
         this.parentRule = parentRule;
         this.linterCodes = linterCodes;
+    }
+
+    get memo(): string {
+        return this.parentRule.memo;
+    }
+
+    get rulePos(): number {
+        return this.parentRule.rulePos;
     }
 
     static compare(a: AtomicRule, b: AtomicRule): number {
