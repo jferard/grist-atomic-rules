@@ -1,8 +1,10 @@
 /// <reference path="../src/grist.d.ts" />
 import {RulesFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
+import {LintResult, missingMemo, wildcardPermission} from "../src/garules-lint";
+import {compareStrings} from "../src/garules-common";
 
-describe("RowsFactory", () => {
+describe("RulesFactory", () => {
     it("covers RulesFactory with empty aclFormulaParsed", async () => {
         const mockDocApi = {
             fetchTable: async (tableId: string): Promise<grist.TableData> => {
@@ -33,6 +35,6 @@ describe("RowsFactory", () => {
         expect(rules[0].permission.code).toEqual("R");
         expect(rules[0].permission.value).toBeTruthy();
         expect(rules[0].memo).toEqual("ok");
-        expect(rules[0].linterCodes).toEqual(new Set(["ACL201"]));
+        expect(rules[0].sortedLintCodes).toEqual(["ACL201"]);
     });
 });

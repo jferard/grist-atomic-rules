@@ -1,13 +1,5 @@
-import {
-    ALLOWED,
-    AtomicRule,
-    CrudLitteral,
-    FORBIDDEN,
-    leavesToExpression,
-    LINTER_CODES,
-    Permission
-} from "./garules-common";
-import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME, RowsFactory} from "./grist-atomic-rules";
+import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, leavesToExpression} from "./garules-common";
+import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME} from "./grist-atomic-rules";
 
 type Filters = {
     user: ColumnFilter<string>,
@@ -109,13 +101,13 @@ export class GARHTMLPageHandler {
             memoCell.textContent = rule.memo;
 
             const linterCell = clone.querySelector(`[data-field="linter"]`) as HTMLTableCellElement;
-            rule.sortedLinterCodes.forEach((code, index) => {
+            rule.sortedLintResults.forEach((result, index) => {
                 const span = document.createElement('span');
                 span.className = 'hover-item';
-                span.textContent = code;
-                span.dataset.tip = LINTER_CODES[code];
+                span.textContent = result.code;
+                span.dataset.tip = result.message;
                 linterCell.appendChild(span);
-                if (index < rule.linterCodes.size - 1) {
+                if (index < rule.lintResults.size - 1) {
                     linterCell.appendChild(document.createTextNode(' '));
                 }
             });
@@ -256,7 +248,7 @@ export class GARHTMLPageHandler {
     }
 
     addLinterFilter(th: HTMLTableCellElement) {
-        const func = (atomicRule: AtomicRule) => atomicRule.sortedLinterCodes;
+        const func = (atomicRule: AtomicRule) => atomicRule.sortedLintCodes;
         const locked = new Set<string>();
         const baseFilter = this.#buildAnyFilter(func, locked, "");
         const anyFilter = {
@@ -539,12 +531,12 @@ class RulesMatcher {
         }
         const linterFilter = this.filters.linter;
         if (linterFilter !== undefined) {
-            if (rule.linterCodes.size === 0) {
+            if (rule.lintResults.size === 0) {
                 if (!linterFilter.chosen.has("")) {
                     return false;
                 }
             } else {
-                if (!rule.sortedLinterCodes.some((u) => linterFilter.chosen.has(u))) {
+                if (!rule.sortedLintCodes.some((u) => linterFilter.chosen.has(u))) {
                     return false;
                 }
             }

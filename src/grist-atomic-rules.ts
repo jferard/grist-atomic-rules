@@ -366,7 +366,9 @@ export class RulesAtomizer {
         for (const colId of aclRule.resource.colIds) {
             const resource = new OneColResource(aclRule.resource.tableId, colId);
             for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                result.push(new AtomicRule(users, permission, resource, recs, aclRule, new Set(aclRule.linterCodes)));
+                const atomicRule = new AtomicRule(
+                    users, permission, resource, recs, aclRule, new Set(aclRule.lintResults));
+                result.push(atomicRule);
             }
         }
         return result;
@@ -631,7 +633,7 @@ export class RowsFactory {
             recExpression,
             rule.permission.value ? ALLOWED : FORBIDDEN,
             rule.memo,
-            rule.sortedLinterCodes.join(" "),
+            rule.sortedLintCodes.join(" "),
             rule.parentRule.summary(),
         ];
     }

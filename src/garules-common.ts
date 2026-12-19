@@ -1,3 +1,5 @@
+import {LintResult} from "./garules-lint";
+
 export type JSONPrimitive = null | boolean | number | string;
 export type JSONType = JSONPrimitive | JSONType[] | { [key: string]: JSONType };
 
@@ -7,20 +9,6 @@ export function isJSONPrimitive(jsonValue: unknown): jsonValue is JSONPrimitive 
 }
 
 export const compareStrings = new Intl.Collator().compare;
-
-export const LINTER_CODES: Record<string, string> = {
-    "ACL001": "Missing memo",
-    "ACL101": "C: use 'newRec', not 'rec'",
-    "ACL201": "Permission allowed to *",
-    "ACL202": "R/D: name 'newRec' is not defined",
-    "ACL203": "U: checks 'newRec' but not 'rec'",
-    "ACL204": "Unnecessary rule: a more generic rule exists (col *)" ,
-    "ACL205": "Unnecessary rule: a more generic rule exists (table *)",
-    "ACL206": "Unnecessary rule: an identical rule exists",
-    "ACL207": "Unnecessary rule: an opposite rule exists",
-};
-
-export type LinterCode = keyof typeof LINTER_CODES;
 
 const NODE_TYPES = [
     "Not", "Const", "Name", "Attr", "Comment",
@@ -360,18 +348,18 @@ export class AtomicRule {
     resource: OneColResource;
     recs: Leaf[];
     parentRule: ACLRule;
-    linterCodes: Set<LinterCode>; // TODO : keep separate from parent linterCodes
+    lintResults: Set<LintResult>; // TODO : keep separate from parent linterCodes
 
     constructor(
         users: Leaf[], permission: Permission, resource: OneColResource, recs: Leaf[],
-        parentRule: ACLRule, linterCodes: Set<LinterCode> = new Set()
+        parentRule: ACLRule, lintResults: Set<LintResult> = new Set()
     ) {
         this.users = users;
         this.recs = recs;
         this.resource = resource;
         this.permission = permission;
         this.parentRule = parentRule;
-        this.linterCodes = linterCodes;
+        this.lintResults = lintResults;
     }
 
     get memo(): string {
@@ -414,8 +402,12 @@ export class AtomicRule {
         return this.recs.length === other.recs.length && this.recs.every((u, i) => u.value === other.recs[i].value);
     }
 
-    get sortedLinterCodes(): string[] {
-        return Array.from(this.linterCodes).sort(compareStrings);
+    get sortedLintCodes(): string[] {
+        return [...new Set([...this.lintResults].map((r) => r.code))].sort(compareStrings);
+    }
+
+    get sortedLintResults(): LintResult[] {
+        return [...this.lintResults].sort(LintResult.cmpResults);
     }
 }
 
@@ -430,20 +422,24 @@ export class ACLRule {
     memo: string;
     rulePos: number;
     aclFormula: string;
-    linterCodes: Set<LinterCode>;
+    lintResults: Set<LintResult>;
 
-    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, rulePos: number, aclFormula: string, linterCodes: Set<LinterCode> = new Set()) {
+    constructor(resource: Resource, node: NaryNodeOrLeaf, permissions: Set<Permission>, memo: string, rulePos: number, aclFormula: string, lintResults: Set<LintResult> = new Set()) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;
         this.memo = memo;
         this.rulePos = rulePos;
         this.aclFormula = aclFormula;
-        this.linterCodes = linterCodes;
+        this.lintResults = lintResults;
     }
 
     summary(): string {
         return `${this.resource.summary()}/${this.aclFormula}/${Permission.summary(this.permissions)}`;
+    }
+
+    get sortedLintCodes(): string[] {
+        return [...new Set([...this.lintResults].map((r) => r.code))].sort(compareStrings);
     }
 }
 

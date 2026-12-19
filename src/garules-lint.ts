@@ -1,20 +1,110 @@
-import {ACLRule, AtomicRule, CrudLitteral} from "./garules-common";
+import {ACLRule, AtomicRule, compareStrings, CrudLitteral} from "./garules-common";
+
+export class LintResult {
+    lint: Lint;
+    vars: any[];
+
+    constructor(lint: Lint, vars: any[]) {
+        this.lint = lint;
+        this.vars = vars;
+    }
+
+    get code(): string {
+        return this.lint.code;
+    }
+
+    get message(): string {
+        let text = this.lint.messageTemplate;
+        if (this.vars) {
+            for (const [k, v] of Object.entries(this.vars)) {
+                text = text.replaceAll(`{{${k}}}`, String(v));
+            }
+        }
+        return text;
+    }
+
+    static cmpResults(a: LintResult, b: LintResult): number {
+        const cmpCode = compareStrings(a.code, b.code);
+        if (cmpCode != 0) {
+            return cmpCode;
+        }
+        return a.vars.length - b.vars.length;
+    }
+}
+
+interface Lint {
+    code: string;
+    messageTemplate: string;
+}
+
+function createLintResult(lint: Lint, ...vars: any[]): LintResult {
+    return new LintResult(lint, vars);
+}
 
 type LintACLRule = (rule: ACLRule) => void;
 type LintACLRuleGroup = (rules: ACLRule[]) => void;
 type LintAtomicRule = (rule: AtomicRule) => void;
 type LintAtomicRuleGroup = (rules: AtomicRule[]) => void;
 
+/** QUALITY **/
+export const missingMemo = {
+    code: "ACL001",
+    messageTemplate: "Missing memo",
+};
+
+export const cNewRec = {
+    code: "ACL101",
+    messageTemplate: "C: use 'newRec', not 'rec'",
+};
+
+/** USELESS RULES **/
+export const rdNoNewRec = {
+    code: "ACL202",
+    messageTemplate: "R/D: name 'newRec' is not defined",
+};
+
+export const colGeneric = {
+    code: "ACL204",
+    messageTemplate: "Unnecessary rule: a more generic rule exists (col *)"
+};
+
+export const tableGeneric = {
+    code: "ACL205",
+    messageTemplate: "Unnecessary rule: a more generic rule exists (table *)"
+};
+
+export const duplicate = {
+    code: "ACL206",
+    messageTemplate: "Unnecessary rule: an identical rule exists"
+};
+
+export const opposite = {
+    code: "ACL207",
+    messageTemplate: "Unnecessary rule: an opposite rule exists"
+};
+
+/** ACCESS **/
+export const uRecAndNewRec = {
+    code: "ACL203",
+    messageTemplate: "U: checks 'newRec' but not 'rec'",
+};
+
+export const wildcardPermission = {
+    code: "ACL201",
+    messageTemplate: "Permission allowed to *"
+};
+
+/** Lints **/
 function missingMemoLint(rule: ACLRule) {
     if (rule.memo === "") {
-        rule.linterCodes.add("ACL001"); // missing memo
+        rule.lintResults.add(createLintResult(missingMemo));
     }
 }
 
 function wildcardPermissionLint(rule: AtomicRule) {
     const users = rule.users;
     if (users.length === 0 && rule.permission.value) {
-        rule.linterCodes.add("ACL201");
+        rule.lintResults.add(createLintResult(wildcardPermission));
     }
 }
 
@@ -22,26 +112,27 @@ function recNewRecLint(rule: AtomicRule) {
     switch (rule.permission.code) {
         case "C":
             if (rule.recs.some((r) => r.objDeps.has("rec"))) {
-                rule.linterCodes.add("ACL101");
+                rule.lintResults.add(createLintResult(cNewRec));
             }
             break;
         case "R":
             if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
-                rule.linterCodes.add("ACL201");
+                rule.lintResults.add(createLintResult(rdNoNewRec));
             }
             break;
         case "U":
             if (rule.recs.some((r) => r.objDeps.has("newRec")) && !rule.recs.some((r) => r.objDeps.has("rec"))) {
-                rule.linterCodes.add("ACL203");
+                rule.lintResults.add(createLintResult(uRecAndNewRec));
             }
             break;
         case "D":
             if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
-                rule.linterCodes.add("ACL201");
+                rule.lintResults.add(createLintResult(rdNoNewRec));
             }
             break;
     }
 }
+
 
 function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
     if (rules.length === 0) {
@@ -106,20 +197,20 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
                     if (sameUsers && sameRecs) {
                         if (sameResource) {
                             // this is basically the same rule!
-                            otherRule.linterCodes.add("ACL206");
+                            otherRule.lintResults.add(createLintResult(duplicate));
                             // same permission: this does not stop the investigation.
                         } else {
                             // different resource: look to what has changed
                             // is it more generic?
                             if (otherRule.resource.colId === "*" && curRule.resource.colId !== "*") {
                                 // more generic column
-                                curRule.linterCodes.add("ACL204");
+                                curRule.lintResults.add(createLintResult(colGeneric));
                                 // we found what we were looking for
                                 break;
                             }
                             if (otherRule.resource.tableId === "*" && curRule.resource.tableId !== "*") {
                                 // more generic table
-                                curRule.linterCodes.add("ACL205");
+                                curRule.lintResults.add(createLintResult(tableGeneric));
                                 // we found what we were looking for
                                 break;
                             }
@@ -134,7 +225,7 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
                     if (sameResource) {
                         if (sameUsers && sameRecs) {
                             // this is basically the same rule with an opposite permission!
-                            otherRule.linterCodes.add("ACL207");
+                            otherRule.lintResults.add(createLintResult(opposite));
                             break;
                         } else {
                             // we're talking about the same table/column

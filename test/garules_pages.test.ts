@@ -4,6 +4,7 @@ import {expect, mockObject} from "earl";
 import {JSDOM} from "jsdom";
 import {ACLRule, AtomicRule, OneColResource, Permission, RawNode,} from "../src/garules-common";
 import {GARHTMLPageHandler} from "../src/garules-page";
+import {LintResult, missingMemo} from "../src/garules-lint";
 
 describe("GARHTMLPageHandler", () => {
     const htmlPath = path.resolve(__dirname, "../src/garules-widget.html");
@@ -39,10 +40,15 @@ describe("GARHTMLPageHandler", () => {
         };
         const rec1 = {value: "rec.X == 1", objDeps: new Set(["rec"]), node: mockObject<RawNode>()};
 
-        let rule1 = new AtomicRule([user1], Permission.of("R", true), new OneColResource("Table1", "Col1"), [rec1], mockObject<ACLRule>({
+        let rule1 = new AtomicRule(
+            [user1],
+            Permission.of("R", true),
+            new OneColResource("Table1", "Col1"), [rec1], mockObject<ACLRule>({
             memo: "",
             rulePos: 1
-        }), new Set(["ACL001"]));
+            }),
+            new Set([new LintResult(missingMemo, [])])
+        );
 
         let rule2 = new AtomicRule([], Permission.of("R", true), new OneColResource("Table1", "*"), [], mockObject<ACLRule>({
             memo: "test memo",

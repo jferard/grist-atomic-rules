@@ -1,13 +1,5 @@
 import {expect, mockObject} from "earl";
-import {
-    ACLRule,
-    AtomicRule,
-    Leaf,
-    leavesToExpression,
-    OneColResource,
-    Permission,
-    RawNode
-} from "../src/garules-common";
+import {ACLRule, AtomicRule, Leaf, OneColResource, Permission} from "../src/garules-common";
 
 describe("Misc tests", () => {
     function checkSortedRules(rules: AtomicRule[]) {

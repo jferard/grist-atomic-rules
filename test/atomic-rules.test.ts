@@ -1,7 +1,8 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
 import {
-    exportRules, RawACLRule,
+    exportRules,
+    RawACLRule,
     RawResource,
     RowsFactory,
     RulesExporter,

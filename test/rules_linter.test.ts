@@ -1,4 +1,4 @@
-import {expect} from "earl";
+import {expect, mockObject} from "earl";
 import {ACLRule, AtomicRule, Leaf, OneColResource, Permission, RawNode, Resource} from "../src/garules-common";
 import {createRulesLinter, RulesLinter} from "../src/garules-lint";
 
@@ -8,7 +8,7 @@ describe("RulesLinter", () => {
         const rule = new ACLRule(new Resource("table", ["col1", "col2"]), leaf, new Set([Permission.of("C", true), Permission.of("D", false)]), "", 1, "1");
 
         createRulesLinter().lintRulesInPlace([rule]);
-        expect(rule.linterCodes).toEqual(new Set(["ACL001"]));
+        expect(rule.sortedLintCodes).toEqual(["ACL001"]);
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
@@ -16,21 +16,21 @@ describe("RulesLinter", () => {
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
-        const r2 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
-        const r3 = new AtomicRule([leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [leafRec]);
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec]);
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec]);
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
+        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const r2 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const r3 = new AtomicRule([leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
 
         linter.lintAtomicRulesInPlace([r1, r2, r3, rWildCol, rWildTable, rAllUsers]);
 
-        expect(r1.linterCodes).toBeEmpty();
-        expect(r2.linterCodes).toEqual(new Set(["ACL206"])); // identical to r1
-        expect(r3.linterCodes).toEqual(new Set(["ACL207"])); // opposite to r1
-        expect(rWildCol.linterCodes).toEqual(new Set(["ACL205"])); // table * (wildTable)
-        expect(rWildTable.linterCodes).toBeEmpty();
-        expect(rAllUsers.linterCodes).toEqual(new Set(["ACL201"])); // permission allowed to *
+        expect(r1.sortedLintCodes).toBeEmpty();
+        expect(r2.sortedLintCodes).toEqual(["ACL206"]); // identical to r1
+        expect(r3.sortedLintCodes).toEqual(["ACL207"]); // opposite to r1
+        expect(rWildCol.sortedLintCodes).toEqual(["ACL205"]); // table * (wildTable)
+        expect(rWildTable.sortedLintCodes).toBeEmpty();
+        expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
@@ -38,16 +38,16 @@ describe("RulesLinter", () => {
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec]);
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec]);
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec]);
+        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
 
         linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
 
-        expect(r1.linterCodes).toEqual(new Set(["ACL204"])); // col * (wildCol)
-        expect(rWildCol.linterCodes).toEqual(new Set(["ACL205"])); // table * (wildTable)
-        expect(rWildTable.linterCodes).toBeEmpty();
-        expect(rAllUsers.linterCodes).toEqual(new Set(["ACL201"])); // permission allowed to *
+        expect(r1.sortedLintCodes).toEqual(["ACL204"]); // col * (wildCol)
+        expect(rWildCol.sortedLintCodes).toEqual(["ACL205"]); // table * (wildTable)
+        expect(rWildTable.sortedLintCodes).toBeEmpty();
+        expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
     });
 });
