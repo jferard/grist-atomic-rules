@@ -1,4 +1,4 @@
-import {ACLRule, AtomicRule, compareStrings, CrudLitteral, Lint, LintResult} from "./garules-common";
+import {ACLRule, AtomicRule, compareStrings, CrudLitteral, Leaf, Lint, LintResult} from "./garules-common";
 import {LeafTranslator} from "./grist-atomic-rules";
 
 function createLintResult(lint: Lint, vars?: object): LintResult {
@@ -19,6 +19,11 @@ export const missingMemo = {
 export const cNewRec = {
     code: "ACL101",
     messageTemplate: "C: use 'newRec', not 'rec'",
+};
+
+export const constTrueFalse = {
+    code: "ACL910",
+    messageTemplate: "Use of const booleans: {{booleans}}",
 };
 
 /** USELESS RULES **/
@@ -59,7 +64,7 @@ export const wildcardPermission = {
 };
 
 /** MISC **/
-export const emailConst = {
+export const constEmail = {
     code: "GAR001",
     messageTemplate: "Some email consts found in users condition: {{emails}}"
 };
@@ -216,11 +221,12 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
 // https://html.spec.whatwg.org/multipage/input.html#e-mail-state
 const emailRegex = /[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*./g;
 
-function emailConstLint(rule: AtomicRule) {
+function constEmailLint(rule: AtomicRule) {
     const emailsFound = new Set();
 
     rule.users.forEach((user) => {
         const consts = new LeafTranslator().extractConsts(user.node);
+
         const strings = [...consts].filter((c) => typeof(c) === "string");
         const emailsArrays = strings.map(s => s.match(emailRegex)).filter(ms => ms !==null);
         emailsArrays.forEach(a => {
@@ -229,8 +235,30 @@ function emailConstLint(rule: AtomicRule) {
             })
         });
     });
+
+
     if (emailsFound.size !== 0) {
-        rule.lintResults.add(new LintResult(emailConst, {emails: [...emailsFound].join(", ")}));
+        rule.lintResults.add(new LintResult(constEmail, {emails: [...emailsFound].join(", ")}));
+    }
+}
+
+function constTrueFalseLint(rule: AtomicRule) {
+    const booleansFound = new Set();
+
+    function callback(leaf: Leaf){
+        const consts = new LeafTranslator().extractConsts(leaf.node);
+
+        const booleans = [...consts].filter((c) => typeof(c) === "boolean");
+        booleans.forEach(b => {
+            booleansFound.add(b);
+        });
+    }
+
+    rule.users.forEach(callback);
+    rule.recs.forEach(callback);
+
+    if (booleansFound.size !== 0) {
+        rule.lintResults.add(new LintResult(constTrueFalse, {booleans: [...booleansFound].join(", ")}));
     }
 }
 
@@ -274,7 +302,7 @@ export function createRulesLinter(): RulesLinter {
     return new RulesLinter(
         [missingMemoLint],
         [],
-        [wildcardPermissionLint, recNewRecLint, emailConstLint],
+        [wildcardPermissionLint, recNewRecLint, constEmailLint, constTrueFalseLint],
         [unnecessaryRuleLintGroup],
     );
 }

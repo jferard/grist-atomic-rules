@@ -83,4 +83,33 @@ describe("RulesLinter", () => {
         expect(result.code).toEqual("GAR001");
         expect(result.message).toEqual("Some email consts found in users condition: mike@example.org");
     });
+
+    it("checks True/False consts", () => {
+        const linter = createRulesLinter();
+        const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
+        const leafRec = {
+            value: "rec.A == True",
+            objDeps: new Set(["rec"]),
+            node: RawNode.of("Eq", [
+                RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "A"]),
+                RawNode.of("Const", [true]),
+            ])
+        };
+
+        const rule = new AtomicRule(
+            [leafUser],
+            Permission.of("R", true),
+            new OneColResource("T1", "C1"),
+            [leafRec],
+            mockObject<ACLRule>()
+        );
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["ACL910"]);
+        const lintResults = rule.sortedLintResults;
+        expect(lintResults.length).toEqual(1);
+        const result = lintResults[0];
+        expect(result.code).toEqual("ACL910");
+        expect(result.message).toEqual("Use of const booleans: true");
+    });
 });
