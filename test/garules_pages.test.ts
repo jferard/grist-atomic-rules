@@ -2,9 +2,9 @@ import * as fs from "fs";
 import * as path from "path";
 import {expect, mockObject} from "earl";
 import {JSDOM} from "jsdom";
-import {ACLRule, AtomicRule, OneColResource, Permission, RawNode,} from "../src/garules-common";
+import {ACLRule, AtomicRule, LintResult, OneColResource, Permission, RawNode,} from "../src/garules-common";
 import {GARHTMLPageHandler} from "../src/garules-page";
-import {LintResult, missingMemo} from "../src/garules-lint";
+import {missingMemo} from "../src/garules-lint";
 
 describe("GARHTMLPageHandler", () => {
     const htmlPath = path.resolve(__dirname, "../src/garules-widget.html");
@@ -44,8 +44,8 @@ describe("GARHTMLPageHandler", () => {
             [user1],
             Permission.of("R", true),
             new OneColResource("Table1", "Col1"), [rec1], mockObject<ACLRule>({
-            memo: "",
-            rulePos: 1
+                memo: "",
+                rulePos: 1
             }),
             new Set([new LintResult(missingMemo, [])])
         );

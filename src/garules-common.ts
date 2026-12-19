@@ -1,5 +1,3 @@
-import {LintResult} from "./garules-lint";
-
 export type JSONPrimitive = null | boolean | number | string;
 export type JSONType = JSONPrimitive | JSONType[] | { [key: string]: JSONType };
 
@@ -456,5 +454,50 @@ export class Resource {
     summary(): string {
         return `${this.tableId}[${this.colIds.join("|")}]`;
     }
+}
+
+export class LintResult {
+    lint: Lint;
+    vars?: object;
+
+    constructor(lint: Lint, vars?: object) {
+        this.lint = lint;
+        this.vars = vars;
+    }
+
+    get code(): string {
+        return this.lint.code;
+    }
+
+    get message(): string {
+        let text = this.lint.messageTemplate;
+        if (this.vars) {
+            for (const [k, v] of Object.entries(this.vars)) {
+                text = text.replaceAll(`{{${k}}}`, String(v));
+            }
+        }
+        return text;
+    }
+
+    static cmpResults(a: LintResult, b: LintResult): number {
+        const cmpCode = compareStrings(a.code, b.code);
+        if (cmpCode != 0) {
+            return cmpCode;
+        }
+        const a_keys = a.vars === undefined ? [] : Object.keys(a.vars);
+        const b_keys = b.vars === undefined ? [] : Object.keys(b.vars);
+        for (const [i, k] of a_keys.entries()) {
+            const cmpVar = compareStrings(k, b_keys[i]);
+            if (cmpVar !== 0) {
+                return cmpVar;
+            }
+        }
+        return 0
+    }
+}
+
+export interface Lint {
+    code: string;
+    messageTemplate: string;
 }
 

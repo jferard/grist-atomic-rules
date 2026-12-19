@@ -1,43 +1,7 @@
-import {ACLRule, AtomicRule, compareStrings, CrudLitteral} from "./garules-common";
+import {ACLRule, AtomicRule, compareStrings, CrudLitteral, Lint, LintResult} from "./garules-common";
+import {LeafTranslator} from "./grist-atomic-rules";
 
-export class LintResult {
-    lint: Lint;
-    vars: any[];
-
-    constructor(lint: Lint, vars: any[]) {
-        this.lint = lint;
-        this.vars = vars;
-    }
-
-    get code(): string {
-        return this.lint.code;
-    }
-
-    get message(): string {
-        let text = this.lint.messageTemplate;
-        if (this.vars) {
-            for (const [k, v] of Object.entries(this.vars)) {
-                text = text.replaceAll(`{{${k}}}`, String(v));
-            }
-        }
-        return text;
-    }
-
-    static cmpResults(a: LintResult, b: LintResult): number {
-        const cmpCode = compareStrings(a.code, b.code);
-        if (cmpCode != 0) {
-            return cmpCode;
-        }
-        return a.vars.length - b.vars.length;
-    }
-}
-
-interface Lint {
-    code: string;
-    messageTemplate: string;
-}
-
-function createLintResult(lint: Lint, ...vars: any[]): LintResult {
+function createLintResult(lint: Lint, vars?: object): LintResult {
     return new LintResult(lint, vars);
 }
 
@@ -92,6 +56,12 @@ export const uRecAndNewRec = {
 export const wildcardPermission = {
     code: "ACL201",
     messageTemplate: "Permission allowed to *"
+};
+
+/** MISC **/
+export const emailConst = {
+    code: "GAR001",
+    messageTemplate: "Some email consts found in users condition: {{emails}}"
 };
 
 /** Lints **/
@@ -243,6 +213,27 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
     }
 }
 
+// https://html.spec.whatwg.org/multipage/input.html#e-mail-state
+const emailRegex = /[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*./g;
+
+function emailConstLint(rule: AtomicRule) {
+    const emailsFound = new Set();
+
+    rule.users.forEach((user) => {
+        const consts = new LeafTranslator().extractConsts(user.node);
+        const strings = [...consts].filter((c) => typeof(c) === "string");
+        const emailsArrays = strings.map(s => s.match(emailRegex)).filter(ms => ms !==null);
+        emailsArrays.forEach(a => {
+            a.forEach(e => {
+                emailsFound.add(e)
+            })
+        });
+    });
+    if (emailsFound.size !== 0) {
+        rule.lintResults.add(new LintResult(emailConst, {emails: [...emailsFound].join(", ")}));
+    }
+}
+
 export class RulesLinter {
     private aclLints: Array<LintACLRule>;
     private aclGroupLints: Array<LintACLRuleGroup>;
@@ -283,7 +274,7 @@ export function createRulesLinter(): RulesLinter {
     return new RulesLinter(
         [missingMemoLint],
         [],
-        [wildcardPermissionLint, recNewRecLint],
+        [wildcardPermissionLint, recNewRecLint, emailConstLint],
         [unnecessaryRuleLintGroup],
     );
 }

@@ -50,4 +50,37 @@ describe("RulesLinter", () => {
         expect(rWildTable.sortedLintCodes).toBeEmpty();
         expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
     });
+
+    it("checks email consts", () => {
+        const linter = createRulesLinter();
+        const leafUser = {
+            value: "user.Email == \"mike@example.org\"",
+            objDeps: new Set(["user"]),
+            node: RawNode.of("Eq", [
+                RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Email"]),
+                RawNode.of("Const", ["mike@example.org"]),
+            ])
+        };
+        const leafRec = {
+            value: "rec.A == 1",
+            objDeps: new Set(["rec"]),
+            node: mockObject<RawNode>()
+        };
+
+        const rule = new AtomicRule(
+            [leafUser],
+            Permission.of("R", true),
+            new OneColResource("T1", "C1"),
+            [leafRec],
+            mockObject<ACLRule>()
+        );
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["GAR001"]);
+        const lintResults = rule.sortedLintResults;
+        expect(lintResults.length).toEqual(1);
+        const result = lintResults[0];
+        expect(result.code).toEqual("GAR001");
+        expect(result.message).toEqual("Some email consts found in users condition: mike@example.org");
+    });
 });
