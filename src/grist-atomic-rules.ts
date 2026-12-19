@@ -376,6 +376,44 @@ export class RulesAtomizer {
 }
 
 export class LeafTranslator {
+    extractConsts(node: RawNodeOrPrimitive): Set<JSONPrimitive> {
+        if (isJSONPrimitive(node)) {
+            return new Set();
+        }
+
+        const nodeType = node.nodeType;
+        if (nodeType === constNodeType) {
+            return new Set([node.children[0] as JSONPrimitive]);
+        }
+
+        const ret = new Set<JSONPrimitive>();
+        node.children.forEach(c => {
+            this.extractConsts(c).forEach((p) => {
+                ret.add(p)
+            });
+        });
+        return ret;
+    }
+
+    extractNames(node: RawNodeOrPrimitive): Set<string> {
+        if (isJSONPrimitive(node)) {
+            return new Set();
+        }
+
+        const nodeType = node.nodeType;
+        if (nodeType === nameNodeType) {
+            return new Set([node.children[0] as string]);
+        }
+
+        const ret = new Set<string>();
+        node.children.forEach(c => {
+            this.extractNames(c).forEach((p) => {
+                ret.add(p)
+            });
+        });
+        return ret;
+    }
+
     replaceLeaves(node: RawNodeOrPrimitive): NaryNodeOrLeaf {
         if (isJSONPrimitive(node)) {
             // JSON primitive (null, bool, number, string)
