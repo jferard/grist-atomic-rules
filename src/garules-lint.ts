@@ -1,5 +1,5 @@
 import {ACLRule, AtomicRule, CrudLitteral, Leaf, Lint, LintResult} from "./garules-common";
-import {LeafTranslator} from "./grist-atomic-rules";
+import {Extractor, LeafTranslator} from "./grist-atomic-rules";
 
 function createLintResult(lint: Lint, vars?: object): LintResult {
     return new LintResult(lint, vars);
@@ -241,9 +241,10 @@ const emailRegex = /[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]
 
 function constEmailLint(rule: AtomicRule) {
     const emailsFound = new Set();
+    const extractor = new Extractor();
 
     rule.users.forEach((user) => {
-        const consts = new LeafTranslator().extractConsts(user.node);
+        const consts = extractor.extractConsts(user.node);
 
         const strings = [...consts].filter((c) => typeof(c) === "string");
         const emailsArrays = strings.map(s => s.match(emailRegex)).filter(ms => ms !==null);
@@ -261,9 +262,11 @@ function constEmailLint(rule: AtomicRule) {
 }
 
 function attrUserNameLint(rule: AtomicRule) {
+    const extractor = new Extractor();
+
     let nameFound = false;
     rule.users.forEach((user) => {
-        const userAttrs = new LeafTranslator().extractUserAttrs(user.node);
+        const userAttrs = extractor.extractUserAttrs(user.node);
         for (let userAttr of userAttrs) {
             if (userAttr.length === 1 && userAttr[0] === "Name") {
                 nameFound = true;
@@ -281,7 +284,8 @@ function constTrueFalseLint(rule: AtomicRule) {
     const booleansFound = new Set();
 
     function callback(leaf: Leaf){
-        const consts = new LeafTranslator().extractConsts(leaf.node);
+        const extractor = new Extractor();
+        const consts = extractor.extractConsts(leaf.node);
 
         const booleans = [...consts].filter((c) => typeof(c) === "boolean");
         booleans.forEach(b => {

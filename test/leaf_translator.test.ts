@@ -1,4 +1,4 @@
-import {LeafTranslator, RawNodeFactory} from "../src/grist-atomic-rules";
+import {Extractor, LeafTranslator, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {andNodeType, JSONPrimitive, NaryNode, orNodeType, RawNode} from "../src/garules-common";
 import {PERMISSIONS} from "./fixture/permissions_constants";
@@ -282,16 +282,16 @@ describe("LeafTranslator", () => {
     });
 
     it("extracts consts", () => {
-        const translator = new LeafTranslator();
+        const extractor = new Extractor();
         const factory = new RawNodeFactory();
         const rawNode = factory.toRawNode(PERMISSIONS);
-        expect(translator.extractConsts(rawNode)).toEqual(new Set(["WSER", "VSER", null]));
+        expect(extractor.extractConsts(rawNode)).toEqual(new Set(["WSER", "VSER", null]));
     });
 
     it("extracts names", () => {
-        const translator = new LeafTranslator();
+        const extractor = new Extractor();
         const factory = new RawNodeFactory();
         const rawNode = factory.toRawNode(PERMISSIONS);
-        expect(translator.extractNames(rawNode)).toEqual(new Set(["user", "rec", "newRec"]));
+        expect(extractor.extractNames(rawNode)).toEqual(new Set(["user", "rec", "newRec"]));
     });
 });

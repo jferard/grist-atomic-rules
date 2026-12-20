@@ -375,7 +375,7 @@ export class RulesAtomizer {
     }
 }
 
-export class LeafTranslator {
+export class Extractor {
     extractConsts(node: RawNodeOrPrimitive): Set<JSONPrimitive> {
         const ret = new Set<JSONPrimitive>();
         const stack: RawNodeOrPrimitive[] = [node];
@@ -454,7 +454,9 @@ export class LeafTranslator {
         }
         return ret;
     }
+}
 
+export class LeafTranslator {
     replaceLeaves(node: RawNodeOrPrimitive): NaryNodeOrLeaf {
         if (isJSONPrimitive(node)) {
             // JSON primitive (null, bool, number, string)
