@@ -1,9 +1,22 @@
-import {ACLRule, AtomicRule, compareStrings, CrudLitteral, Leaf, Lint, LintResult} from "./garules-common";
+import {ACLRule, AtomicRule, CrudLitteral, Leaf, Lint, LintResult} from "./garules-common";
 import {LeafTranslator} from "./grist-atomic-rules";
 
 function createLintResult(lint: Lint, vars?: object): LintResult {
     return new LintResult(lint, vars);
 }
+
+export type ColType =
+    { type: "Text" }
+    | { type: "Numeric" }
+    | { type: "Choice", values: any[] }
+    | { type: "Date" }
+    | { type: "Int" }
+    | { type: "Any" }
+    | { type: "Bool" }
+    | { type: "DateTime", timeZone: string }
+    | { type: "Ref", tableId:string }
+    | { type: "RefList", tableId:string }
+
 
 type LintACLRule = (rule: ACLRule) => void;
 type LintACLRuleGroup = (rules: ACLRule[]) => void;
@@ -285,13 +298,19 @@ function constTrueFalseLint(rule: AtomicRule) {
 }
 
 export class RulesLinter {
+    private colTypeByTableIdAndColId: Map<[string, string], ColType>;
     private userAttrs: UserAttrs | null;
     private aclLints: Array<LintACLRule>;
     private aclGroupLints: Array<LintACLRuleGroup>;
     private atomicLints: Array<LintAtomicRule>;
     private atomicGroupLints: Array<LintAtomicRuleGroup>;
 
-    constructor(userAttrs: UserAttrs | null, aclLinters: Array<LintACLRule>, aclGroupLints: Array<LintACLRuleGroup>, atomicLints: Array<LintAtomicRule>, atomicGroupLints: Array<LintAtomicRuleGroup>) {
+    constructor(
+        colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs: UserAttrs | null,
+        aclLinters: Array<LintACLRule>, aclGroupLints: Array<LintACLRuleGroup>,
+        atomicLints: Array<LintAtomicRule>, atomicGroupLints: Array<LintAtomicRuleGroup>
+    ) {
+        this.colTypeByTableIdAndColId = colTypeByTableIdAndColId;
         this.userAttrs = userAttrs;
         this.aclLints = aclLinters;
         this.aclGroupLints = aclGroupLints;
@@ -329,8 +348,9 @@ export type UserAttrs = {
     "charId": string // user.X (typically user.Email)
 }
 
-export function createRulesLinter(userAttrs?: UserAttrs): RulesLinter {
+export function createRulesLinter(colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs?: UserAttrs): RulesLinter {
     return new RulesLinter(
+        colTypeByTableIdAndColId,
         userAttrs || null,
         [missingMemoLint],
         [],

@@ -58,7 +58,7 @@ import {
     RawNodeOrPrimitive,
     Resource
 } from "./garules-common";
-import {createRulesLinter, UserAttrs} from "./garules-lint";
+import {ColType, createRulesLinter, UserAttrs} from "./garules-lint";
 
 /** straight from the table */
 export interface RawACLRule {
@@ -722,7 +722,19 @@ export class RulesFactory {
     async createAtomicRules(docApi: grist.GristDocAPI): Promise<AtomicRule[]> {
         const resourceTable = await docApi.fetchTable("_grist_ACLResources");
         const rulesTable = await docApi.fetchTable("_grist_ACLRules");
+        let userAttrs = this.#findUserAttrs(rulesTable);
 
+        const tablesTable = await docApi.fetchTable("_grist_Tables");
+        const columnsTable = await docApi.fetchTable("_grist_Tables_column");
+
+        let colTypeByTableIdAndColId = this.findColumnsTypes(tablesTable, columnsTable);
+        const rawResources = this.readRawResources(resourceTable);
+        const rawRules = this.readRawRules(rulesTable);
+
+        return this.createLintedRules(rawResources, rawRules, colTypeByTableIdAndColId, userAttrs);
+    }
+
+    #findUserAttrs(rulesTable: grist.TableData) {
         let userAttrs = undefined;
         for (const userAttrsText of rulesTable.userAttributes) {
             if (userAttrsText !== "") {
@@ -731,17 +743,69 @@ export class RulesFactory {
             }
         }
         console.info("userAttrs", userAttrs);
-
-        const rawResources = this.readRawResources(resourceTable);
-        const rawRules = this.readRawRules(rulesTable);
-
-        return this.createLintedRules(rawResources, rawRules, userAttrs);
+        return userAttrs;
     }
 
-    createLintedRules(rawResources: RawResource[], rawRules: RawACLRule[], userAttrs?: UserAttrs): AtomicRule[] {
+
+    findColumnsTypes(tablesTable: grist.TableData, columnsTable: grist.TableData): Map<[string, string], ColType> {
+        const tablesIdById = new Map<number, string>();
+        tablesTable.id.forEach((id, index) => {
+            tablesIdById.set(id, tablesTable.tableId[index] as string);
+        });
+
+        const colTypeByTableIdAndColId = new Map<[string, string], ColType>();
+        columnsTable.id.forEach((_id, index) => {
+            const colId = columnsTable.colId[index] as string;
+            if (colId.startsWith("gristHelper_")) {
+                return;
+            }
+            const tableId = tablesIdById.get(columnsTable.parentId[index] as number)!;
+            const colTypeStr = columnsTable.type[index] as string;
+            const widgetStr = columnsTable.widgetOptions[index] as string;
+            let colType = this.parseColTypeStr(colTypeStr, widgetStr);
+            if (colType !== null) {
+                colTypeByTableIdAndColId.set([tableId, colId], colType);
+            }
+        });
+        return colTypeByTableIdAndColId;
+    }
+
+    private parseColTypeStr(colTypeStr: string, widgetStr: string): ColType | null {
+        switch (colTypeStr) {
+            case "ManualSortPos":
+                return null;
+            case "Text":
+            case "Numeric":
+            case "Date":
+            case "Int":
+            case "Any":
+            case "Bool":
+                return {type: colTypeStr};
+            case "Choice":
+                const jsonWidget = JSON.parse(widgetStr);
+                return {type: "Choice", values: jsonWidget["choices"]};
+            default:
+                const arr = colTypeStr.split(":");
+                switch (arr[0]) {
+                    case "Ref":
+                        return {type: "Ref", tableId: arr[1]};
+                    case "RefList":
+                        return {type: "Ref", tableId: arr[1]};
+                    case "DateTime":
+                        return {type: "DateTime", timeZone: arr[1]};
+                }
+        }
+        console.error("Unkown type", colTypeStr);
+        return null;
+    }
+
+    createLintedRules(
+        rawResources: RawResource[], rawRules: RawACLRule[],
+        colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs?: UserAttrs): AtomicRule[] {
+
         const [rules, atomicRules] = this.createRules(rawResources, rawRules);
 
-        const linter = createRulesLinter(userAttrs);
+        const linter = createRulesLinter(colTypeByTableIdAndColId, userAttrs);
         linter.lintRulesInPlace(rules);
         linter.lintAtomicRulesInPlace(atomicRules);
 

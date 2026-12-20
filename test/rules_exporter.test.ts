@@ -5,20 +5,32 @@ import {expect} from "earl";
 describe("RulesExporter", () => {
     it("Fetches tables from GristDocAPI and builds rows", async () => {
         const mockDocApi = {
-            fetchTable: async (tableName: string) => {
-                if (tableName === "_grist_ACLResources") {
-                    return {id: [2], tableId: ["Items"], colIds: ["*"]};
+            fetchTable: async (tableId: string) => {
+                switch (tableId) {
+                    case "_grist_ACLResources":
+                        return {id: [2], tableId: ["Items"], colIds: ["*"]};
+                    case "_grist_ACLRules":
+                        return {
+                            id: [1],
+                            resource: [2],
+                            aclFormula: ["true"],
+                            aclFormulaParsed: ['["Const", true]'],
+                            permissionsText: ["+R"],
+                            memo: ["Read all"],
+                            rulePos: [1],
+                            userAttributes: [""],
+                        };
+                    case "_grist_Tables":
+                        return {
+                            id: [],
+                        };
+                    case "_grist_Tables_column":
+                        return {
+                            id: [],
+                        };
+                    default:
+                        throw Error(tableId);
                 }
-                return {
-                    id: [1],
-                    resource: [2],
-                    aclFormula: ["true"],
-                    aclFormulaParsed: ['["Const", true]'],
-                    permissionsText: ["+R"],
-                    memo: ["Read all"],
-                    rulePos: [1],
-                    userAttributes: [""],
-                };
             }
         } as unknown as grist.GristDocAPI;
 
@@ -31,20 +43,32 @@ describe("RulesExporter", () => {
 
     it("Handles empty aclFormulaParsed strings in buildRows", async () => {
         const mockDocApi = {
-            fetchTable: async (tableName: string) => {
-                if (tableName === "_grist_ACLResources") {
-                    return {id: [2], tableId: ["Items"], colIds: ["*"]};
+            fetchTable: async (tableId: string) => {
+                switch (tableId) {
+                    case "_grist_ACLResources":
+                        return {id: [2], tableId: ["Items"], colIds: ["*"]};
+                    case "_grist_ACLRules":
+                        return {
+                            id: [1],
+                            resource: [2],
+                            aclFormula: [""], // no formula
+                            aclFormulaParsed: [""], // no formula
+                            permissionsText: ["+R"],
+                            memo: ["Empty formula"],
+                            rulePos: [1],
+                            userAttributes: [""],
+                        };
+                    case "_grist_Tables":
+                        return {
+                            id: [],
+                        };
+                    case "_grist_Tables_column":
+                        return {
+                            id: [],
+                        };
+                    default:
+                        throw Error(tableId);
                 }
-                return {
-                    id: [1],
-                    resource: [2],
-                    aclFormula: [""], // no formula
-                    aclFormulaParsed: [""], // no formula
-                    permissionsText: ["+R"],
-                    memo: ["Empty formula"],
-                    rulePos: [1],
-                    userAttributes: [""],
-                };
             }
         } as unknown as grist.GristDocAPI;
 
@@ -58,19 +82,31 @@ describe("RulesExporter", () => {
     it("covers RulesExporter and exportRules", async () => {
         const mockDocApi = {
             fetchTable: async (tableId: string) => {
-                if (tableId === "_grist_ACLResources") {
-                    return { id: [2], tableId: ["Table1"], colIds: ["*"] };
+                switch (tableId) {
+                    case "_grist_ACLResources":
+                        return {id: [2], tableId: ["Table1"], colIds: ["*"]};
+                    case "_grist_ACLRules":
+                        return {
+                            id: [1],
+                            resource: [2],
+                            aclFormula: ["true"],
+                            aclFormulaParsed: ['["Const", true]'],
+                            permissionsText: ["+R"],
+                            memo: ["memo"],
+                            rulePos: .2,
+                            userAttributes: [""],
+                        };
+                    case "_grist_Tables":
+                        return {
+                            id: [],
+                        };
+                    case "_grist_Tables_column":
+                        return {
+                            id: [],
+                        };
+                    default:
+                        throw Error(tableId);
                 }
-                return {
-                    id: [1],
-                    resource: [2],
-                    aclFormula: ["true"],
-                    aclFormulaParsed: ['["Const", true]'],
-                    permissionsText: ["+R"],
-                    memo: ["memo"],
-                    rulePos: .2,
-                    userAttributes: [""],
-                };
             },
         } as any;
 

@@ -43,7 +43,7 @@ describe("Full test", () => {
         });
 
         const factory = new RowsFactory();
-        const atomicRules = new RulesFactory().createLintedRules(rawResources, rawRules);
+        const atomicRules = new RulesFactory().createLintedRules(rawResources, rawRules, new Map(), undefined);
         const rows = factory.atomicRulesToCSVRows(atomicRules);
 
         const csvString = Papa.unparse(rows);
@@ -73,20 +73,32 @@ describe("Full test", () => {
         };
 
         const mockDocApi = {
-            fetchTable: async (tableName: string) => {
-                if (tableName === "_grist_ACLResources") {
-                    return { id: [2], tableId: ["Items"], colIds: ["*"] };
+            fetchTable: async (tableId: string) => {
+                switch (tableId) {
+                    case "_grist_ACLResources":
+                        return {id: [2], tableId: ["Items"], colIds: ["*"]};
+                    case "_grist_ACLRules":
+                        return {
+                            id: [1],
+                            resource: [2],
+                            aclFormula: ["true"],
+                            aclFormulaParsed: ['["Const", true]'],
+                            permissionsText: ["+R"],
+                            memo: ["Test"],
+                            rulePos: [1],
+                            userAttributes: [""],
+                        };
+                    case "_grist_Tables":
+                        return {
+                            id: [],
+                        };
+                    case "_grist_Tables_column":
+                        return {
+                            id: [],
+                        };
+                    default:
+                        throw Error(tableId);
                 }
-                return {
-                    id: [1],
-                    resource: [2],
-                    aclFormula: ["true"],
-                    aclFormulaParsed: ['["Const", true]'],
-                    permissionsText: ["+R"],
-                    memo: ["Test"],
-                    rulePos: [1],
-                    userAttributes: [""],
-                };
             }
         } as unknown as grist.GristDocAPI;
 
