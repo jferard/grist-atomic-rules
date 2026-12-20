@@ -18,10 +18,10 @@ export type ColType =
     | { type: "RefList", tableId:string }
 
 
-type LintACLRule = (rule: ACLRule) => void;
-type LintACLRuleGroup = (rules: ACLRule[]) => void;
-type LintAtomicRule = (rule: AtomicRule) => void;
-type LintAtomicRuleGroup = (rules: AtomicRule[]) => void;
+type LintACLRule = (rule: ACLRule, colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs: UserAttrs | null) => void;
+type LintACLRuleGroup = (rules: ACLRule[], colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs: UserAttrs | null) => void;
+type LintAtomicRule = (rule: AtomicRule, colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs: UserAttrs | null) => void;
+type LintAtomicRuleGroup = (rules: AtomicRule[], colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs: UserAttrs | null) => void;
 
 /** QUALITY **/
 export const missingMemo = {
@@ -321,22 +321,22 @@ export class RulesLinter {
     lintRulesInPlace(rules: ACLRule[]) {
         for (const aclLint of this.aclLints) {
             for (const rule of rules) {
-                aclLint(rule);
+                aclLint(rule, this.colTypeByTableIdAndColId, this.userAttrs);
             }
         }
-        for (const aclLint2 of this.aclGroupLints) {
-            aclLint2(rules);
+        for (const aclGroupLint of this.aclGroupLints) {
+            aclGroupLint(rules, this.colTypeByTableIdAndColId, this.userAttrs);
         }
     }
 
     lintAtomicRulesInPlace(rules: AtomicRule[]) {
         for (const atomicLint of this.atomicLints) {
             for (const rule of rules) {
-                atomicLint(rule);
+                atomicLint(rule, this.colTypeByTableIdAndColId, this.userAttrs);
             }
         }
-        for (const atomicLint2 of this.atomicGroupLints) {
-            atomicLint2(rules);
+        for (const atomicGroupLint of this.atomicGroupLints) {
+            atomicGroupLint(rules, this.colTypeByTableIdAndColId, this.userAttrs);
         }
     }
 }
