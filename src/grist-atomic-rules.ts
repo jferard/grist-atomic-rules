@@ -58,7 +58,7 @@ import {
     RawNodeOrPrimitive,
     Resource
 } from "./garules-common";
-import {createRulesLinter} from "./garules-lint";
+import {createRulesLinter, UserAttrs} from "./garules-lint";
 
 /** straight from the table */
 export interface RawACLRule {
@@ -722,13 +722,33 @@ export class RulesFactory {
     async createAtomicRules(docApi: grist.GristDocAPI): Promise<AtomicRule[]> {
         const resourceTable = await docApi.fetchTable("_grist_ACLResources");
         const rulesTable = await docApi.fetchTable("_grist_ACLRules");
-        const rawResources = await this.readRawResources(resourceTable);
-        const rawRules = await this.readRawRules(rulesTable);
-        // TODO: find a userAtttributes non empty => detect TableId and
-        return this.createRules(rawResources, rawRules);
+
+        let userAttrs = undefined;
+        for (const userAttrsText of rulesTable.userAttributes) {
+            if (userAttrsText !== "") {
+                userAttrs = this.parseJSON(userAttrsText as string);
+                break;
+            }
+        }
+        console.info("userAttrs", userAttrs);
+
+        const rawResources = this.readRawResources(resourceTable);
+        const rawRules = this.readRawRules(rulesTable);
+
+        return this.createLintedRules(rawResources, rawRules, userAttrs);
     }
 
-    async readRawResources(resourceTable: grist.TableData) {
+    createLintedRules(rawResources: RawResource[], rawRules: RawACLRule[], userAttrs?: UserAttrs): AtomicRule[] {
+        const [rules, atomicRules] = this.createRules(rawResources, rawRules);
+
+        const linter = createRulesLinter(userAttrs);
+        linter.lintRulesInPlace(rules);
+        linter.lintAtomicRulesInPlace(atomicRules);
+
+        return atomicRules;
+    }
+
+    readRawResources(resourceTable: grist.TableData): RawResource[] {
         const rawResources: RawResource[] = [];
         resourceTable.id.forEach((id: number, index: number) => {
             const resource = {
@@ -741,20 +761,14 @@ export class RulesFactory {
         return rawResources;
     }
 
-    async readRawRules(rulesTable: grist.TableData): Promise<RawACLRule[]> {
+    readRawRules(rulesTable: grist.TableData): RawACLRule[] {
         const rawRules: RawACLRule[] = [];
         rulesTable.id.forEach((_id: number, index: number) => {
-            const jsonText = rulesTable.aclFormulaParsed[index] as string;
-            let json;
-            if (jsonText !== "") {
-                json = JSON.parse(jsonText);
-            } else {
-                json = ""
-            }
+            const formulaJsonText = rulesTable.aclFormulaParsed[index] as string;
             const rawRule = {
                 resource: rulesTable.resource[index] as number,
                 aclFormula: rulesTable.aclFormula[index] as string,
-                aclFormulaParsed: json,
+                aclFormulaParsed: this.parseJSON(formulaJsonText),
                 permissionsText: rulesTable.permissionsText[index] as string,
                 memo: rulesTable.memo[index] as string,
                 rulePos: rulesTable.rulePos[index] as number,
@@ -764,19 +778,22 @@ export class RulesFactory {
         return rawRules;
     }
 
-    createRules(rawResources: RawResource[], rawRules: RawACLRule[]) {
+    private parseJSON(jsonText: string) {
+        if (jsonText !== "") {
+            return JSON.parse(jsonText);
+        } else {
+            return "";
+        }
+    }
+
+    createRules(rawResources: RawResource[], rawRules: RawACLRule[]): [ACLRule[], AtomicRule[]] {
         const resourceById = this.#buildResourcesById(rawResources);
 
         // Transform raw rules
         const processor = RawACLRuleProcessor.create(resourceById);
         const rules = processor.processRawRules(rawRules);
-
-        const linter = createRulesLinter();
-        linter.lintRulesInPlace(rules);
-
         const atomicRules = new RulesAtomizer().atomizeRules(rules);
-        linter.lintAtomicRulesInPlace(atomicRules);
-        return atomicRules;
+        return [rules, atomicRules];
     }
 
     #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {

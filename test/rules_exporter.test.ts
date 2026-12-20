@@ -16,7 +16,8 @@ describe("RulesExporter", () => {
                     aclFormulaParsed: ['["Const", true]'],
                     permissionsText: ["+R"],
                     memo: ["Read all"],
-                    rulePos: [1]
+                    rulePos: [1],
+                    userAttributes: [""],
                 };
             }
         } as unknown as grist.GristDocAPI;
@@ -41,7 +42,8 @@ describe("RulesExporter", () => {
                     aclFormulaParsed: [""], // no formula
                     permissionsText: ["+R"],
                     memo: ["Empty formula"],
-                    rulePos: [1]
+                    rulePos: [1],
+                    userAttributes: [""],
                 };
             }
         } as unknown as grist.GristDocAPI;
@@ -67,6 +69,7 @@ describe("RulesExporter", () => {
                     permissionsText: ["+R"],
                     memo: ["memo"],
                     rulePos: .2,
+                    userAttributes: [""],
                 };
             },
         } as any;

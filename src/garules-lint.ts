@@ -285,12 +285,14 @@ function constTrueFalseLint(rule: AtomicRule) {
 }
 
 export class RulesLinter {
+    private userAttrs: UserAttrs | null;
     private aclLints: Array<LintACLRule>;
     private aclGroupLints: Array<LintACLRuleGroup>;
     private atomicLints: Array<LintAtomicRule>;
     private atomicGroupLints: Array<LintAtomicRuleGroup>;
 
-    constructor(aclLinters: Array<LintACLRule>, aclGroupLints: Array<LintACLRuleGroup>, atomicLints: Array<LintAtomicRule>, atomicGroupLints: Array<LintAtomicRuleGroup>) {
+    constructor(userAttrs: UserAttrs | null, aclLinters: Array<LintACLRule>, aclGroupLints: Array<LintACLRuleGroup>, atomicLints: Array<LintAtomicRule>, atomicGroupLints: Array<LintAtomicRuleGroup>) {
+        this.userAttrs = userAttrs;
         this.aclLints = aclLinters;
         this.aclGroupLints = aclGroupLints;
         this.atomicLints = atomicLints;
@@ -320,8 +322,16 @@ export class RulesLinter {
     }
 }
 
-export function createRulesLinter(): RulesLinter {
+export type UserAttrs = {
+    "name": string, // user.X
+    "tableId": string, // userAttributes table
+    "lookupColId": string, // col of userAttributes table
+    "charId": string // user.X (typically user.Email)
+}
+
+export function createRulesLinter(userAttrs?: UserAttrs): RulesLinter {
     return new RulesLinter(
+        userAttrs || null,
         [missingMemoLint],
         [],
         [wildcardPermissionLint, recNewRecLint, constEmailLint, constTrueFalseLint, attrUserNameLint],

@@ -43,7 +43,7 @@ describe("Full test", () => {
         });
 
         const factory = new RowsFactory();
-        const atomicRules = new RulesFactory().createRules(rawResources, rawRules);
+        const atomicRules = new RulesFactory().createLintedRules(rawResources, rawRules);
         const rows = factory.atomicRulesToCSVRows(atomicRules);
 
         const csvString = Papa.unparse(rows);
@@ -84,7 +84,8 @@ describe("Full test", () => {
                     aclFormulaParsed: ['["Const", true]'],
                     permissionsText: ["+R"],
                     memo: ["Test"],
-                    rulePos: [1]
+                    rulePos: [1],
+                    userAttributes: [""],
                 };
             }
         } as unknown as grist.GristDocAPI;

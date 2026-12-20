@@ -19,6 +19,7 @@ describe("RulesFactory", () => {
                         permissionsText: ["+R"],
                         memo: ["ok"],
                         rulePos: [0.5],
+                        userAttributes: [""],
                     };
                 } else {
                     throw new Error();

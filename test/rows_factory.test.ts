@@ -15,7 +15,7 @@ describe("RowsFactory", () => {
         }];
 
         const factory = new RowsFactory();
-        const atomicRules = new RulesFactory().createRules(rawResources, rawRules);
+        const atomicRules = new RulesFactory().createLintedRules(rawResources, rawRules);
         const rows = factory.atomicRulesToCSVRows(atomicRules);
 
         // Row 0 is header
