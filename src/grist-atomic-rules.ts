@@ -377,40 +377,81 @@ export class RulesAtomizer {
 
 export class LeafTranslator {
     extractConsts(node: RawNodeOrPrimitive): Set<JSONPrimitive> {
-        if (isJSONPrimitive(node)) {
-            return new Set();
-        }
-
-        const nodeType = node.nodeType;
-        if (nodeType === constNodeType) {
-            return new Set([node.children[0] as JSONPrimitive]);
-        }
-
         const ret = new Set<JSONPrimitive>();
-        node.children.forEach(c => {
-            this.extractConsts(c).forEach((p) => {
-                ret.add(p)
-            });
-        });
+        const stack: RawNodeOrPrimitive[] = [node];
+        while (stack.length > 0) {
+            const cur = stack.pop()!;
+
+            if (isJSONPrimitive(cur)) {
+                continue;
+            }
+
+            const nodeType = cur.nodeType;
+            if (nodeType === constNodeType) {
+                ret.add(cur.children[0] as JSONPrimitive);
+            } else {
+                stack.push(...cur.children);
+            }
+        }
         return ret;
     }
 
     extractNames(node: RawNodeOrPrimitive): Set<string> {
-        if (isJSONPrimitive(node)) {
-            return new Set();
-        }
-
-        const nodeType = node.nodeType;
-        if (nodeType === nameNodeType) {
-            return new Set([node.children[0] as string]);
-        }
-
         const ret = new Set<string>();
-        node.children.forEach(c => {
-            this.extractNames(c).forEach((p) => {
-                ret.add(p)
-            });
-        });
+        const stack: RawNodeOrPrimitive[] = [node];
+        while (stack.length > 0) {
+            const cur = stack.pop()!;
+
+            if (isJSONPrimitive(cur)) {
+                continue;
+            }
+
+            const nodeType = cur.nodeType;
+            if (nodeType === nameNodeType) {
+                ret.add(cur.children[0] as string);
+            } else {
+                stack.push(...cur.children);
+            }
+        }
+        return ret;
+    }
+
+    extractUserAttrs(node: RawNodeOrPrimitive): Array<Array<string>> {
+        const attrNodes = new Set<RawNode>();
+        const stack: RawNodeOrPrimitive[] = [node];
+        while (stack.length > 0) {
+            const cur = stack.pop()!;
+
+            if (isJSONPrimitive(cur)) {
+                continue;
+            }
+
+            const nodeType = cur.nodeType;
+            if (nodeType === attrNodeType) {
+                attrNodes.add(cur as RawNode);
+            } else {
+                stack.push(...cur.children);
+            }
+        }
+
+        const ret = [];
+        for (const attrNode of attrNodes) {
+            const attrs = [];
+            let cur = attrNode;
+            while (cur.nodeType === attrNodeType) {
+                let [target, attr] = cur.children;
+                attrs.unshift(attr as string);
+                cur = target as RawNode;
+            }
+            if (cur.nodeType === nameNodeType) {
+                const name = cur.children[0] as string;
+                if (name === "user" && attrs.length > 0) {
+                    ret.push(attrs);
+                }
+            } else {
+                console.warn(`Attr of ${cur}`);
+            }
+        }
         return ret;
     }
 
@@ -679,13 +720,15 @@ export class RowsFactory {
 
 export class RulesFactory {
     async createAtomicRules(docApi: grist.GristDocAPI): Promise<AtomicRule[]> {
-        const rawResources = await this.readRawResources(docApi);
-        const rawRules = await this.readRawRules(docApi);
+        const resourceTable = await docApi.fetchTable("_grist_ACLResources");
+        const rulesTable = await docApi.fetchTable("_grist_ACLRules");
+        const rawResources = await this.readRawResources(resourceTable);
+        const rawRules = await this.readRawRules(rulesTable);
+        // TODO: find a userAtttributes non empty => detect TableId and
         return this.createRules(rawResources, rawRules);
     }
 
-    async readRawResources(docApi: grist.GristDocAPI) {
-        const resourceTable = await docApi.fetchTable("_grist_ACLResources");
+    async readRawResources(resourceTable: grist.TableData) {
         const rawResources: RawResource[] = [];
         resourceTable.id.forEach((id: number, index: number) => {
             const resource = {
@@ -698,8 +741,7 @@ export class RulesFactory {
         return rawResources;
     }
 
-    async readRawRules(docApi: grist.GristDocAPI): Promise<RawACLRule[]> {
-        const rulesTable = await docApi.fetchTable("_grist_ACLRules");
+    async readRawRules(rulesTable: grist.TableData): Promise<RawACLRule[]> {
         const rawRules: RawACLRule[] = [];
         rulesTable.id.forEach((_id: number, index: number) => {
             const jsonText = rulesTable.aclFormulaParsed[index] as string;

@@ -3,6 +3,15 @@ import {ACLRule, AtomicRule, Leaf, OneColResource, Permission, RawNode, Resource
 import {createRulesLinter, RulesLinter} from "../src/garules-lint";
 
 describe("RulesLinter", () => {
+    const aLeafRec = {
+        value: "rec.A == 1",
+        objDeps: new Set(["rec"]),
+        node: RawNode.of("Eq", [
+            RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "A"]),
+            RawNode.of("Const", [1]),
+        ])
+    };
+
     it("Lints a rule", () => {
         let leaf = {value: "1", objDeps: new Set(), node: RawNode.of("Const", [1])} as Leaf;
         const rule = new ACLRule(new Resource("table", ["col1", "col2"]), leaf, new Set([Permission.of("C", true), Permission.of("D", false)]), "", 1, "1");
@@ -14,14 +23,13 @@ describe("RulesLinter", () => {
     it("covers RulesLinter duplicate and opposite rules", () => {
         const linter = createRulesLinter();
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
-        const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
-        const r2 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
-        const r3 = new AtomicRule([leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], mockObject<ACLRule>());
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], mockObject<ACLRule>());
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const r2 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const r3 = new AtomicRule([leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [aLeafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [aLeafRec], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
 
         linter.lintAtomicRulesInPlace([r1, r2, r3, rWildCol, rWildTable, rAllUsers]);
 
@@ -36,12 +44,11 @@ describe("RulesLinter", () => {
     it("covers RulesLinter duplicate and opposite rules", () => {
         const linter = createRulesLinter();
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
-        const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: "b" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], mockObject<ACLRule>());
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], mockObject<ACLRule>());
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [aLeafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [aLeafRec], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
 
         linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
 
@@ -61,17 +68,12 @@ describe("RulesLinter", () => {
                 RawNode.of("Const", ["mike@example.org"]),
             ])
         };
-        const leafRec = {
-            value: "rec.A == 1",
-            objDeps: new Set(["rec"]),
-            node: mockObject<RawNode>()
-        };
 
         const rule = new AtomicRule(
             [leafUser],
             Permission.of("R", true),
             new OneColResource("T1", "C1"),
-            [leafRec],
+            [aLeafRec],
             mockObject<ACLRule>()
         );
 
@@ -112,4 +114,33 @@ describe("RulesLinter", () => {
         expect(result.code).toEqual("ACL910");
         expect(result.message).toEqual("Use of const booleans: true");
     });
+
+    it("checks user.Name", () => {
+        const linter = createRulesLinter();
+        const leafUser = {
+            value: "user.Name == \"Mike\"",
+            objDeps: new Set(["user"]),
+            node: RawNode.of("Eq", [
+                RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Name"]),
+                RawNode.of("Const", ["Mike"]),
+            ])
+        };
+
+        const rule = new AtomicRule(
+            [leafUser],
+            Permission.of("R", true),
+            new OneColResource("T1", "C1"),
+            [aLeafRec],
+            mockObject<ACLRule>()
+        );
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["GAR010"]);
+        const lintResults = rule.sortedLintResults;
+        expect(lintResults.length).toEqual(1);
+        const result = lintResults[0];
+        expect(result.code).toEqual("GAR010");
+        expect(result.message).toEqual("Don't use user.Name, use user.Email");
+    });
+
 });

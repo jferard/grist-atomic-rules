@@ -1,4 +1,4 @@
-import {LeafTranslator, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
+import {LeafTranslator, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {andNodeType, JSONPrimitive, NaryNode, orNodeType, RawNode} from "../src/garules-common";
 import {PERMISSIONS} from "./fixture/permissions_constants";

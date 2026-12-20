@@ -25,7 +25,7 @@ describe("RulesExporter", () => {
         const rows = await exporter.buildRows(mockDocApi);
 
         expect(rows[0]).toEqual(["N", "User", "Action", "Table", "Column", "Expression", "Status", "Memo", "Linter", "ParentRule"]);
-        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all", "ACL201", "Items[*]/true/__+R______"]);
+        expect(rows[1]).toEqual(["1", "*", "Read", "Items", "*", "true", "✅", "Read all", "ACL201 ACL910", "Items[*]/true/__+R______"]);
     });
 
     it("Handles empty aclFormulaParsed strings in buildRows", async () => {
@@ -75,7 +75,7 @@ describe("RulesExporter", () => {
         const rows = await exporter.buildRows(mockDocApi);
         expect(rows).toEqual([
             ['N',      'User', 'Action', 'Table', 'Column', 'Expression', 'Status', 'Memo', 'Linter', "ParentRule"],
-            ['1',      '*', 'Read',   'Table1', '*',      'true', '✅',     'memo', 'ACL201', "Table1[*]/true/__+R______"],
+            ['1',      '*', 'Read',   'Table1', '*',      'true', '✅',     'memo', 'ACL201 ACL910', "Table1[*]/true/__+R______"],
             ['2', 'user.Access == EDITOR', 'Create', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],
             ['3', 'user.Access == EDITOR', 'Read', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],
             ['4', 'user.Access == EDITOR', 'Update', '*', '*', '*', '✅', 'fixed default rules (EDITOR)', '', "*[*]/user.Access == EDITOR/+C+R+U+D__"],

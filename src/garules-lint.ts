@@ -69,6 +69,11 @@ export const constEmail = {
     messageTemplate: "Some email consts found in users condition: {{emails}}"
 };
 
+export const attrUserName = {
+    code: "GAR010",
+    messageTemplate: "Don't use user.Name, use user.Email"
+};
+
 /** Lints **/
 function missingMemoLint(rule: ACLRule) {
     if (rule.memo === "") {
@@ -242,6 +247,23 @@ function constEmailLint(rule: AtomicRule) {
     }
 }
 
+function attrUserNameLint(rule: AtomicRule) {
+    let nameFound = false;
+    rule.users.forEach((user) => {
+        const userAttrs = new LeafTranslator().extractUserAttrs(user.node);
+        for (let userAttr of userAttrs) {
+            if (userAttr.length === 1 && userAttr[0] === "Name") {
+                nameFound = true;
+            }
+        }
+    });
+
+    if (nameFound) {
+        rule.lintResults.add(new LintResult(attrUserName));
+    }
+}
+
+
 function constTrueFalseLint(rule: AtomicRule) {
     const booleansFound = new Set();
 
@@ -302,7 +324,7 @@ export function createRulesLinter(): RulesLinter {
     return new RulesLinter(
         [missingMemoLint],
         [],
-        [wildcardPermissionLint, recNewRecLint, constEmailLint, constTrueFalseLint],
+        [wildcardPermissionLint, recNewRecLint, constEmailLint, constTrueFalseLint, attrUserNameLint],
         [unnecessaryRuleLintGroup],
     );
 }
