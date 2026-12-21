@@ -29,7 +29,7 @@ import {
     eqNodeType,
     FinalNode,
     FinalNodeOrLeaf,
-    FORBIDDEN,
+    FORBIDDEN, getOrDefault,
     gtENodeType,
     gtNodeType,
     inNodeType,
@@ -436,23 +436,33 @@ export class Extractor {
 
         const ret = [];
         for (const attrNode of attrNodes) {
-            const attrs = [];
-            let cur = attrNode;
-            while (cur.nodeType === attrNodeType) {
-                let [target, attr] = cur.children;
-                attrs.unshift(attr as string);
-                cur = target as RawNode;
+            const nameAndAttrs = this.gatherAttrs(attrNode);
+            if (nameAndAttrs.length === 0) {
+                continue;
             }
-            if (cur.nodeType === nameNodeType) {
-                const name = cur.children[0] as string;
-                if (name === "user" && attrs.length > 0) {
-                    ret.push(attrs);
-                }
-            } else {
-                console.warn(`Attr of ${cur}`);
+            const [name, ...attrs] = nameAndAttrs;
+            if (name === "user" && attrs.length > 0) {
+                ret.push(attrs);
             }
         }
         return ret;
+    }
+
+    gatherAttrs(attrNode: RawNode): string[] {
+        const attrs = [];
+        let cur = attrNode;
+        while (cur.nodeType === attrNodeType) {
+            let [target, attr] = cur.children;
+            attrs.unshift(attr as string);
+            cur = target as RawNode;
+        }
+        if (cur.nodeType === nameNodeType) {
+            const name = cur.children[0] as string;
+            return [name, ...attrs];
+        } else {
+            console.warn(`Attr of ${cur}`);
+            return []
+        }
     }
 }
 
@@ -729,11 +739,11 @@ export class RulesFactory {
         const tablesTable = await docApi.fetchTable("_grist_Tables");
         const columnsTable = await docApi.fetchTable("_grist_Tables_column");
 
-        let colTypeByTableIdAndColId = this.findColumnsTypes(tablesTable, columnsTable);
+        let colTypeByColIdByTableId = this.findColumnsTypes(tablesTable, columnsTable);
         const rawResources = this.readRawResources(resourceTable);
         const rawRules = this.readRawRules(rulesTable);
 
-        return this.createLintedRules(rawResources, rawRules, colTypeByTableIdAndColId, userAttrs);
+        return this.createLintedRules(rawResources, rawRules, colTypeByColIdByTableId, userAttrs);
     }
 
     #findUserAttrs(rulesTable: grist.TableData) {
@@ -749,13 +759,13 @@ export class RulesFactory {
     }
 
 
-    findColumnsTypes(tablesTable: grist.TableData, columnsTable: grist.TableData): Map<[string, string], ColType> {
+    findColumnsTypes(tablesTable: grist.TableData, columnsTable: grist.TableData): Map<string, Map<string, ColType>> {
         const tablesIdById = new Map<number, string>();
         tablesTable.id.forEach((id, index) => {
             tablesIdById.set(id, tablesTable.tableId[index] as string);
         });
 
-        const colTypeByTableIdAndColId = new Map<[string, string], ColType>();
+        const colTypeByColIdByTableId = new Map<string, Map<string, ColType>>();
         columnsTable.id.forEach((_id, index) => {
             const colId = columnsTable.colId[index] as string;
             if (colId.startsWith("gristHelper_")) {
@@ -766,10 +776,11 @@ export class RulesFactory {
             const widgetStr = columnsTable.widgetOptions[index] as string;
             let colType = this.parseColTypeStr(colTypeStr, widgetStr);
             if (colType !== null) {
-                colTypeByTableIdAndColId.set([tableId, colId], colType);
+                const colTypeByColId = getOrDefault(colTypeByColIdByTableId, tableId, _ => new Map<string, ColType>());
+                colTypeByColId.set(colId, colType);
             }
         });
-        return colTypeByTableIdAndColId;
+        return colTypeByColIdByTableId;
     }
 
     private parseColTypeStr(colTypeStr: string, widgetStr: string): ColType | null {
@@ -803,11 +814,11 @@ export class RulesFactory {
 
     createLintedRules(
         rawResources: RawResource[], rawRules: RawACLRule[],
-        colTypeByTableIdAndColId: Map<[string, string], ColType>, userAttrs?: UserAttrs): AtomicRule[] {
+        colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs?: UserAttrs): AtomicRule[] {
 
         const [rules, atomicRules] = this.createRules(rawResources, rawRules);
 
-        const linter = createRulesLinter(colTypeByTableIdAndColId, userAttrs);
+        const linter = createRulesLinter(colTypeByColIdByTableId, userAttrs);
         linter.lintRulesInPlace(rules);
         linter.lintAtomicRulesInPlace(atomicRules);
 

@@ -501,3 +501,12 @@ export interface Lint {
     messageTemplate: string;
 }
 
+export function getOrDefault<K, V>(m: Map<K, V>, key: K, create: (k: K) => V): V {
+    let value = m.get(key);
+    if (value === undefined) {
+        value = create(key);
+        m.set(key, value);
+    }
+    return value;
+}
+
