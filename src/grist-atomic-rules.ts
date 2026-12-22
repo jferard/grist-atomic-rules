@@ -642,6 +642,20 @@ export class LeafTranslator {
                 case commentNodeType:
                     const comment = node.children[0] as string;
                     return {value: `Comment[${comment}]`, objDeps: new Set(), node: node};
+                case listNodeType:
+                    const leaves = node.children.map(v => this.replaceLeaves(v));
+                    const values = leaves.map(leaf => (leaf as Leaf).value);
+                    const deps = new Set<string>();
+                    leaves.forEach(v => {
+                        (v as Leaf).objDeps.forEach(dep => {
+                            deps.add(dep);
+                        })
+                    });
+                    return {
+                        value: "["+values.join(", ")+"]",
+                        objDeps: deps,
+                        node: node
+                    };
             }
             // fallback
             return {value: `err${JSON.stringify(node)}`, objDeps: new Set(), node: node};

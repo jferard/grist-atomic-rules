@@ -1,6 +1,6 @@
 import {expect, mockObject} from "earl";
 import {ACLRule, AtomicRule, Leaf, OneColResource, Permission, RawNode, Resource} from "../src/garules-common";
-import {createRulesLinter, RulesLinter} from "../src/garules-lint";
+import {BOOL_TYPE, createRulesLinter, NUMERIC_TYPE, RulesLinter, TEXT_TYPE} from "../src/garules-lint";
 
 describe("RulesLinter", () => {
     const aLeafRec = {
@@ -11,17 +11,22 @@ describe("RulesLinter", () => {
             RawNode.of("Const", [1]),
         ])
     };
+    const aColTypeByColIdByTableId = new Map([
+        ["T1", new Map([
+            ["A", NUMERIC_TYPE]
+        ])]
+    ]);
 
     it("Lints a rule", () => {
         let leaf = {value: "1", objDeps: new Set(), node: RawNode.of("Const", [1])} as Leaf;
         const rule = new ACLRule(new Resource("table", ["col1", "col2"]), leaf, new Set([Permission.of("C", true), Permission.of("D", false)]), "", 1, "1");
 
-        createRulesLinter().lintRulesInPlace([rule]);
+        createRulesLinter(new Map()).lintRulesInPlace([rule]);
         expect(rule.sortedLintCodes).toEqual(["ACL001"]);
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
-        const linter = createRulesLinter();
+        const linter = createRulesLinter(aColTypeByColIdByTableId);
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
 
         const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
@@ -37,29 +42,55 @@ describe("RulesLinter", () => {
         expect(r2.sortedLintCodes).toEqual(["ACL206"]); // identical to r1
         expect(r3.sortedLintCodes).toEqual(["ACL207"]); // opposite to r1
         expect(rWildCol.sortedLintCodes).toEqual(["ACL205"]); // table * (wildTable)
-        expect(rWildTable.sortedLintCodes).toBeEmpty();
+        expect(rWildTable.sortedLintCodes).toEqual(["ACL301"]);
         expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
-        const linter = createRulesLinter();
+        const linter = createRulesLinter(aColTypeByColIdByTableId);
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
 
-        const r1 = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
-        const rWildCol = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [aLeafRec], mockObject<ACLRule>());
-        const rWildTable = new AtomicRule([leafUser], Permission.of("R", true), new OneColResource("*", "*"), [aLeafRec], mockObject<ACLRule>());
-        const rAllUsers = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const r1 = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [aLeafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("*", "*"), [], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule(
+            [], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
 
         linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
 
         expect(r1.sortedLintCodes).toEqual(["ACL204"]); // col * (wildCol)
+        expect(rWildCol.sortedLintCodes).toBeEmpty();
+        expect(rWildTable.sortedLintCodes).toBeEmpty();
+        expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
+    });
+
+
+    it("covers RulesLinter duplicate and opposite rules 2", () => {
+        const linter = createRulesLinter(aColTypeByColIdByTableId);
+        const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
+
+        const r1 = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("*", "*"), [], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule(
+            [], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+
+        linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
+
+        expect(r1.sortedLintCodes).toBeEmpty();
         expect(rWildCol.sortedLintCodes).toEqual(["ACL205"]); // table * (wildTable)
         expect(rWildTable.sortedLintCodes).toBeEmpty();
         expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
     });
 
     it("checks email consts", () => {
-        const linter = createRulesLinter();
+        const linter = createRulesLinter(aColTypeByColIdByTableId);
         const leafUser = {
             value: "user.Email == \"mike@example.org\"",
             objDeps: new Set(["user"]),
@@ -87,7 +118,13 @@ describe("RulesLinter", () => {
     });
 
     it("checks True/False consts", () => {
-        const linter = createRulesLinter();
+        const colTypeByColIdByTableId = new Map([
+            ["T1", new Map([
+                ["A", BOOL_TYPE]
+            ])]
+        ]);
+
+        const linter = createRulesLinter(colTypeByColIdByTableId);
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
         const leafRec = {
             value: "rec.A == True",
@@ -116,7 +153,7 @@ describe("RulesLinter", () => {
     });
 
     it("checks user.Name", () => {
-        const linter = createRulesLinter();
+        const linter = createRulesLinter(aColTypeByColIdByTableId);
         const leafUser = {
             value: "user.Name == \"Mike\"",
             objDeps: new Set(["user"]),

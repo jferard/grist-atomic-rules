@@ -294,4 +294,20 @@ describe("LeafTranslator", () => {
         const rawNode = factory.toRawNode(PERMISSIONS);
         expect(extractor.extractNames(rawNode)).toEqual(new Set(["user", "rec", "newRec"]));
     });
+
+    it ("checks weird expression", () => {
+        const translator = new LeafTranslator();
+        const factory = new RawNodeFactory();
+        // 10 + ["a", 2]
+        const rawNode = factory.toRawNode(["Add", ["Const", 10], ["List", ["Const", "a"], ["Const", 2]]]);
+        expect(rawNode).toEqual(RawNode.of("Add", [
+            RawNode.of("Const", [10]),
+            RawNode.of("List", [RawNode.of("Const", ["a"]), RawNode.of("Const", [2])])
+        ]));
+        expect(translator.replaceLeaves(rawNode)).toEqual({
+            node: rawNode,
+            objDeps: new Set(),
+            value: "10 + [\"a\", 2]"
+        });
+    })
 });

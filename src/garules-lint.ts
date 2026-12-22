@@ -1,5 +1,5 @@
 import {
-    ACLRule,
+    ACLRule, assertNever,
     AtomicRule,
     attrNodeType,
     constNodeType,
@@ -31,13 +31,15 @@ export type ColType =
     | { type: "DateTime", timeZone: string }
     | { type: "Ref", tableId: string }
     | { type: "RefList", tableId: string }
+    | { type: "List" }
     | { type: "Null" } // in case of null value
 
-const TEXT_TYPE: ColType = {type: "Text"};
-const NUMERIC_TYPE: ColType = {type: "Numeric"};
-const ANY_TYPE: ColType = {type: "Any"};
-const BOOL_TYPE: ColType = {type: "Bool"};
-const NULL_TYPE: ColType = {type: "Null"};
+export const TEXT_TYPE: ColType = {type: "Text"};
+export const NUMERIC_TYPE: ColType = {type: "Numeric"};
+export const ANY_TYPE: ColType = {type: "Any"};
+export const BOOL_TYPE: ColType = {type: "Bool"};
+export const LIST_TYPE: ColType = {type: "List"};
+export const NULL_TYPE: ColType = {type: "Null"};
 
 type LintACLRule = (rule: ACLRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) => void;
 type LintACLRuleGroup = (rules: ACLRule[], colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) => void;
@@ -120,6 +122,31 @@ export const eqIncompatibleTypes = {
 export const ltIncompatibleTypes = {
     code: "ACL311",
     messageTemplate: `Can't check order between {{type1}} and {{type2}}`,
+};
+
+export const conditionIsBoolean = {
+    code: "ACL312",
+    messageTemplate: `A condition should be a boolean`,
+};
+
+export const notExpectsBoolean = {
+    code: "ACL313",
+    messageTemplate: `Use not only for booleans`,
+};
+
+export const arithError = {
+    code: "ACL314",
+    messageTemplate: `Arithmetic operation between non numeric types`,
+};
+
+export const listElementError = {
+    code: "ACL316",
+    messageTemplate: `List elements of different types`,
+};
+
+export const logicError = {
+    code: "ACL315",
+    messageTemplate: `And/or for booleans`,
 };
 
 /** ACCESS **/
@@ -349,132 +376,20 @@ function constTrueFalseLint(rule: AtomicRule) {
     }
 }
 
-class TypesHelper {
-    extractor: Extractor;
-    colTypeByColIdByTableId: Map<string, Map<string, ColType>>;
-    userAttrs: UserAttrs | null;
-
-    constructor(extractor: Extractor, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) {
-        this.extractor = extractor;
-        this.colTypeByColIdByTableId = colTypeByColIdByTableId;
-        this.userAttrs = userAttrs;
-    }
-
-    getType(rawNode: RawNode, tableId: string): ColType {
-        switch (rawNode.nodeType) {
-            case constNodeType:
-                return this.getConstType(rawNode);
-            case nameNodeType:
-                return this.getNameType(rawNode);
-            case attrNodeType:
-                return this.getAttrType(rawNode, tableId);
-            default:
-                // TODO : Add, Mult,...
-                // TODO : Not
-                // TODO : List
-                console.error("TODO: Node type", rawNode);
-                return ANY_TYPE;
-        }
-    }
-
-    getConstType(rawNode: RawNode): ColType {
-        const constChild = rawNode.children[0] as JSONPrimitive;
-        switch (typeof constChild) {
-            case "boolean":
-                return BOOL_TYPE;
-            case "number":
-                return NUMERIC_TYPE;
-            case "string":
-                return TEXT_TYPE;
-            default:
-                if (constChild === null) {
-                    return NULL_TYPE;
-                } else {
-                    console.error(`Primitive type ${constChild} (${typeof constChild})`);
-                    return ANY_TYPE;
-                }
-        }
-    }
-
-    getNameType(rawNode: RawNode): ColType {
-        const nameChild = rawNode.children[0];
-        switch (nameChild) {
-            case "OWNER":
-            case "EDITOR":
-            case "VIEWER":
-            case "GUEST":
-                return TEXT_TYPE;
-            default:
-                console.error("Name type", nameChild);
-                return ANY_TYPE;
-        }
-    }
-
-    getAttrType(rawNode: RawNode, tableId: string): ColType {
-        const nameAndAttrs = this.extractor.gatherAttrs(rawNode);
-        if (nameAndAttrs.length === 0) {
-            console.error("Empty attr", rawNode.children);
-            return ANY_TYPE;
-        }
-        const [name, ...attrs] = nameAndAttrs;
-        switch (name) {
-            case "user":
-                switch (attrs[0]) {
-                    case "Access":
-                    case "Email":
-                    case "Name":
-                    case "SessionID":
-                    case "LinkKey": // any value is a string
-                        return TEXT_TYPE;
-                    case "UserID":
-                        return NUMERIC_TYPE;
-                    default:
-                        if (this.userAttrs !== null) {
-                            if (this.userAttrs.name === attrs[0]) {
-                                const tableId = this.userAttrs.tableId;
-                                const colId = attrs[1];
-                                if (colId === "id") {
-                                    return {type: "Ref", tableId: tableId};
-                                }
-                                const t = this.colTypeByColIdByTableId.get(tableId)?.get(colId);
-                                if (t !== undefined) {
-                                    return t;
-                                }
-                            }
-                        }
-                }
-                break;
-            case "rec":
-            case "newRec":
-                if (tableId !== "*") {
-                    const colId = attrs[0];
-                    const t = this.colTypeByColIdByTableId.get(tableId)?.get(colId);
-                    if (t !== undefined) {
-                        return t;
-                    }
-                }
-                break;
-        }
-        console.error("Unkonwn attr", rawNode.children, attrs);
-        return NULL_TYPE;
-    }
-}
-
 class TypesChecker {
-    typesHelper: TypesHelper;
+    extractor: Extractor;
     rule: AtomicRule;
     colTypeByColIdByTableId: Map<string, Map<string, ColType>>;
     userAttrs: UserAttrs | null;
 
     static create(rule: AtomicRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) {
         const extractor = new Extractor();
-        const typesHelper = new TypesHelper(extractor, colTypeByColIdByTableId, userAttrs);
-        return new TypesChecker(typesHelper, rule, colTypeByColIdByTableId, userAttrs);
+        return new TypesChecker(extractor, rule, colTypeByColIdByTableId, userAttrs);
 
     }
 
-    constructor(typesHelper: TypesHelper, rule: AtomicRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) {
-        this.typesHelper = typesHelper;
+    constructor(extractor: Extractor, rule: AtomicRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) {
+        this.extractor = extractor;
         this.rule = rule;
         this.colTypeByColIdByTableId = colTypeByColIdByTableId;
         this.userAttrs = userAttrs;
@@ -483,25 +398,69 @@ class TypesChecker {
     lint() {
         for (const rec of this.rule.recs) {
             const node = rec.node as RawNode;
-            const nodeType = node.nodeType;
-            if (nodeType === isNodeType || nodeType === isNotNodeType) {
-                this.isCheck(node);
-            } else if (nodeType === eqNodeType || nodeType === notEqNodeType) {
-                this.eqCheck(node);
-            } else if (nodeType === gtNodeType || nodeType === gtENodeType || nodeType === ltNodeType || nodeType === ltENodeType) {
-                this.ltCheck(node);
+            if (this.getType(node).type !== "Bool") {
+                this.rule.lintResults.add(new LintResult(conditionIsBoolean));
             }
         }
     }
 
-    private getType(node: RawNode) {
-        return this.typesHelper.getType(node, this.rule.resource.tableId);
+    private getType(rawNode: RawNode): ColType {
+        switch (rawNode.nodeType.code) {
+            case "Is":
+            case "IsNot":
+                this.isCheck(rawNode);
+                return BOOL_TYPE;
+            case "Eq":
+            case "NotEq":
+                this.eqCheck(rawNode);
+                return BOOL_TYPE;
+            case "Gt":
+            case "GtE":
+            case "Lt":
+            case "LtE":
+                this.ltCheck(rawNode);
+                return BOOL_TYPE;
+            case "Not":
+                this.notCheck(rawNode);
+                return BOOL_TYPE;
+                break;
+            case "Const":
+                return this.getConstType(rawNode);
+            case "Name":
+                return this.getNameType(rawNode);
+            case "Attr":
+                return this.getAttrType(rawNode, this.rule.resource.tableId);
+            case "Comment":
+                return NULL_TYPE;
+            case "Add":
+            case "Sub":
+            case "Mult":
+            case "Mod":
+            case "Div":
+                this.arithCheck(rawNode);
+                return NUMERIC_TYPE;
+            case "In":
+            case "NotIn":
+                this.inCheck(rawNode);
+                return BOOL_TYPE;
+                break;
+            case "And":
+            case "Or":
+                this.andCheck(rawNode);
+                return BOOL_TYPE;
+                break;
+            case "List":
+                this.listCheck(rawNode);
+                return LIST_TYPE;
+            default:
+                assertNever(rawNode.nodeType.code);
+        }
     }
 
     private isCheck(node: RawNode) {
         const child2 = node.children[1] as RawNode;
         const type2 = this.getType(child2);
-        if (type2.type !== NULL_TYPE.type) {
+        if (type2.type !== "Null") {
             this.rule.lintResults.add(new LintResult(dontIsIsNotIfNotNone));
         }
     }
@@ -552,7 +511,10 @@ class TypesChecker {
                 if (type2.type === "Choice") {
                     // if child1.isConst()
                 } else if (type2.type !== "Text") {
-                    this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+                    this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                        type1: type1.type,
+                        type2: type2.type
+                    }));
                 }
                 break;
             case "Int":
@@ -562,19 +524,28 @@ class TypesChecker {
                     case "Int":
                         break;
                     default:
-                        this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+                        this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                            type1: type1.type,
+                            type2: type2.type
+                        }));
                 }
                 break;
             case "Choice":
                 switch (type2.type) {
                     case "Text":
                     default:
-                        this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+                        this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                            type1: type1.type,
+                            type2: type2.type
+                        }));
                 }
                 break;
             case "Bool":
                 if (type2.type != "Bool") {
-                    this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+                    this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                        type1: type1.type,
+                        type2: type2.type
+                    }));
                 }
                 break;
         }
@@ -586,8 +557,140 @@ class TypesChecker {
         const type1 = this.getType(child1);
         const type2 = this.getType(child2);
 
-        if (type1.type !== "Numeric" && type1.type !== "Int" || type2.type !== "Numeric" && type2.type !== "Int") {
+        if (!(this.isNumeric(type1) && this.isNumeric(type2))) {
             this.rule.lintResults.add(new LintResult(ltIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+        }
+    }
+
+    private isNumeric(type1: { type: "Text" } | { type: "Numeric" } | { type: "Choice"; values: any[] } | {
+        type: "Date"
+    } | { type: "Int" } | { type: "Any" } | { type: "Bool" } | { type: "DateTime"; timeZone: string } | {
+        type: "Ref";
+        tableId: string
+    } | { type: "RefList"; tableId: string } | { type: "List" } | { type: "Null" }) {
+        return type1.type === "Numeric" || type1.type === "Int";
+    }
+
+    private notCheck(node: RawNode) {
+        const child = node.children[0] as RawNode;
+        const type = this.getType(child);
+        if (type.type !== "Bool" && type.type !== "Null") {
+            this.rule.lintResults.add(new LintResult(notExpectsBoolean));
+        }
+    }
+
+    private getConstType(rawNode: RawNode): ColType {
+        const constChild = rawNode.children[0] as JSONPrimitive;
+        switch (typeof constChild) {
+            case "boolean":
+                return BOOL_TYPE;
+            case "number":
+                return NUMERIC_TYPE;
+            case "string":
+                return TEXT_TYPE;
+            default:
+                if (constChild === null) {
+                    return NULL_TYPE;
+                } else {
+                    console.error(`Primitive type ${constChild} (${typeof constChild})`);
+                    return ANY_TYPE;
+                }
+        }
+    }
+
+    private getNameType(rawNode: RawNode): ColType {
+        const nameChild = rawNode.children[0];
+        switch (nameChild) {
+            case "OWNER":
+            case "EDITOR":
+            case "VIEWER":
+            case "GUEST":
+                return TEXT_TYPE;
+            default:
+                console.error("Name type", nameChild);
+                return ANY_TYPE;
+        }
+    }
+
+    private getAttrType(rawNode: RawNode, tableId: string): ColType {
+        const nameAndAttrs = this.extractor.gatherAttrs(rawNode);
+        if (nameAndAttrs.length === 0) {
+            console.error("Empty attr", rawNode.children);
+            return ANY_TYPE;
+        }
+        const [name, ...attrs] = nameAndAttrs;
+        switch (name) {
+            case "user":
+                switch (attrs[0]) {
+                    case "Access":
+                    case "Email":
+                    case "Name":
+                    case "SessionID":
+                    case "LinkKey": // any value is a string
+                        return TEXT_TYPE;
+                    case "UserID":
+                        return NUMERIC_TYPE;
+                    default:
+                        if (this.userAttrs !== null) {
+                            if (this.userAttrs.name === attrs[0]) {
+                                const tableId = this.userAttrs.tableId;
+                                const colId = attrs[1];
+                                if (colId === "id") {
+                                    return {type: "Ref", tableId: tableId};
+                                }
+                                const t = this.colTypeByColIdByTableId.get(tableId)?.get(colId);
+                                if (t !== undefined) {
+                                    return t;
+                                }
+                            }
+                        }
+                    // return unk attribute
+                }
+                break;
+            case "rec":
+            case "newRec":
+                if (tableId !== "*") {
+                    const colId = attrs[0];
+                    const t = this.colTypeByColIdByTableId.get(tableId)?.get(colId);
+                    if (t !== undefined) {
+                        return t;
+                    }
+                }
+                break;
+        }
+        console.error(
+            `Unknown attr ${name}.${attrs.join('.')} (table = ${tableId})`);
+        return NULL_TYPE;
+    }
+
+    private arithCheck(node: RawNode) {
+        const child1 = node.children[0] as RawNode;
+        const child2 = node.children[1] as RawNode;
+        const type1 = this.getType(child1);
+        const type2 = this.getType(child2);
+        if (!(this.isNumeric(type1) && this.isNumeric(type2))) {
+            this.rule.lintResults.add(new LintResult(arithError)); // TODO add parameters to message
+        }
+    }
+
+    private inCheck(node: RawNode) {
+        // TODO : value in list / ref in ref list / str in str / value in choice
+    }
+
+    private andCheck(node: RawNode) {
+        const child1 = node.children[0] as RawNode;
+        const child2 = node.children[1] as RawNode;
+        const type1 = this.getType(child1);
+        const type2 = this.getType(child2);
+        if (!(type1.type === "Bool" && type1.type === "Bool")) {
+            this.rule.lintResults.add(new LintResult(logicError)); // TODO add parameters to message
+        }
+    }
+
+    private listCheck(node: RawNode) {
+        let types = node.children.map(c => this.getType(c as RawNode).type);
+        if (!(types.every(t => t === t[0]))) {
+            this.rule.lintResults.add(new LintResult(listElementError)); // TODO add parameters to message
         }
     }
 }
