@@ -22,7 +22,7 @@ describe("RulesLinter", () => {
         const rule = new ACLRule(new Resource("table", ["col1", "col2"]), leaf, new Set([Permission.of("C", true), Permission.of("D", false)]), "", 1, "1");
 
         createRulesLinter(new Map()).lintRulesInPlace([rule]);
-        expect(rule.sortedLintCodes).toEqual(["ACL001"]);
+        expect(rule.sortedLintCodes).toEqual(["GAR910"]);
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
@@ -39,11 +39,11 @@ describe("RulesLinter", () => {
         linter.lintAtomicRulesInPlace([r1, r2, r3, rWildCol, rWildTable, rAllUsers]);
 
         expect(r1.sortedLintCodes).toBeEmpty();
-        expect(r2.sortedLintCodes).toEqual(["ACL206"]); // identical to r1
-        expect(r3.sortedLintCodes).toEqual(["ACL207"]); // opposite to r1
-        expect(rWildCol.sortedLintCodes).toEqual(["ACL205"]); // table * (wildTable)
-        expect(rWildTable.sortedLintCodes).toEqual(["ACL301"]);
-        expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
+        expect(r2.sortedLintCodes).toEqual(["GAR823"]); // identical to r1
+        expect(r3.sortedLintCodes).toEqual(["GAR824"]); // opposite to r1
+        expect(rWildCol.sortedLintCodes).toEqual(["GAR821"]); // table * (wildTable)
+        expect(rWildTable.sortedLintCodes).toEqual(["GAR630"]);
+        expect(rAllUsers.sortedLintCodes).toEqual(["GAR140"]); // permission allowed to *
     });
 
     it("covers RulesLinter duplicate and opposite rules", () => {
@@ -61,10 +61,10 @@ describe("RulesLinter", () => {
 
         linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
 
-        expect(r1.sortedLintCodes).toEqual(["ACL204"]); // col * (wildCol)
+        expect(r1.sortedLintCodes).toEqual(["GAR820"]); // col * (wildCol)
         expect(rWildCol.sortedLintCodes).toBeEmpty();
         expect(rWildTable.sortedLintCodes).toBeEmpty();
-        expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
+        expect(rAllUsers.sortedLintCodes).toEqual(["GAR140"]); // permission allowed to *
     });
 
 
@@ -84,9 +84,9 @@ describe("RulesLinter", () => {
         linter.lintAtomicRulesInPlace([r1, rWildCol, rWildTable, rAllUsers]);
 
         expect(r1.sortedLintCodes).toBeEmpty();
-        expect(rWildCol.sortedLintCodes).toEqual(["ACL205"]); // table * (wildTable)
+        expect(rWildCol.sortedLintCodes).toEqual(["GAR821"]); // table * (wildTable)
         expect(rWildTable.sortedLintCodes).toBeEmpty();
-        expect(rAllUsers.sortedLintCodes).toEqual(["ACL201"]); // permission allowed to *
+        expect(rAllUsers.sortedLintCodes).toEqual(["GAR140"]); // permission allowed to *
     });
 
     it("checks email consts", () => {
@@ -109,11 +109,11 @@ describe("RulesLinter", () => {
         );
 
         linter.lintAtomicRulesInPlace([rule]);
-        expect(rule.sortedLintCodes).toEqual(["GAR001"]);
+        expect(rule.sortedLintCodes).toEqual(["GAR902"]);
         const lintResults = rule.sortedLintResults;
         expect(lintResults.length).toEqual(1);
         const result = lintResults[0];
-        expect(result.code).toEqual("GAR001");
+        expect(result.code).toEqual("GAR902");
         expect(result.message).toEqual("Some email consts found in users condition: mike@example.org");
     });
 
@@ -144,11 +144,11 @@ describe("RulesLinter", () => {
         );
 
         linter.lintAtomicRulesInPlace([rule]);
-        expect(rule.sortedLintCodes).toEqual(["ACL910"]);
+        expect(rule.sortedLintCodes).toEqual(["GAR610"]);
         const lintResults = rule.sortedLintResults;
         expect(lintResults.length).toEqual(1);
         const result = lintResults[0];
-        expect(result.code).toEqual("ACL910");
+        expect(result.code).toEqual("GAR610");
         expect(result.message).toEqual("Use of const booleans: true");
     });
 
@@ -172,11 +172,11 @@ describe("RulesLinter", () => {
         );
 
         linter.lintAtomicRulesInPlace([rule]);
-        expect(rule.sortedLintCodes).toEqual(["GAR010"]);
+        expect(rule.sortedLintCodes).toEqual(["GAR102"]);
         const lintResults = rule.sortedLintResults;
         expect(lintResults.length).toEqual(1);
         const result = lintResults[0];
-        expect(result.code).toEqual("GAR010");
+        expect(result.code).toEqual("GAR102");
         expect(result.message).toEqual("Don't use user.Name, use user.Email");
     });
 

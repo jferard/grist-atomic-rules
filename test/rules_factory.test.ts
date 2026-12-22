@@ -44,6 +44,6 @@ describe("RulesFactory", () => {
         expect(rules[0].permission.code).toEqual("R");
         expect(rules[0].permission.value).toBeTruthy();
         expect(rules[0].memo).toEqual("ok");
-        expect(rules[0].sortedLintCodes).toEqual(["ACL201"]);
+        expect(rules[0].sortedLintCodes).toEqual(["GAR140"]);
     });
 });

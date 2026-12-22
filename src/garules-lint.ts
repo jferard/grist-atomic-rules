@@ -1,17 +1,13 @@
 import {
-    ACLRule, assertNever,
+    ACLRule,
+    assertNever,
     AtomicRule,
-    attrNodeType,
-    constNodeType,
     CrudLitteral,
-    eqNodeType,
-    getOrDefault, gtENodeType, gtNodeType, isNodeType, isNotNodeType,
+    getOrDefault,
     JSONPrimitive,
     Leaf,
     Lint,
-    LintResult, ltENodeType, ltNodeType,
-    nameNodeType,
-    notEqNodeType,
+    LintResult,
     RawNode
 } from "./garules-common";
 import {Extractor} from "./grist-atomic-rules";
@@ -46,142 +42,175 @@ type LintACLRuleGroup = (rules: ACLRule[], colTypeByColIdByTableId: Map<string, 
 type LintAtomicRule = (rule: AtomicRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) => void;
 type LintAtomicRuleGroup = (rules: AtomicRule[], colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) => void;
 
-/** QUALITY **/
-export const missingMemo = {
-    code: "ACL001",
-    messageTemplate: "Missing memo",
-};
+/**
+ * 1. severe access
+ * 2. severe type
+ * 5. warning ACL
+ * 6. warning Python
+ * 8. info unncessary
+ * 9. info */
 
-export const cNewRec = {
-    code: "ACL101",
+/** 1. QUALITY **/
+export const lintWarningCreateUseNewRec: Lint = {
+    code: "GAR510",
+    level: "warning",
     messageTemplate: "C: use 'newRec', not 'rec'",
 };
 
-export const constTrueFalse = {
-    code: "ACL910",
+export const lintWarningConstTrueFalse: Lint = {
+    code: "GAR610",
+    level: "warning",
     messageTemplate: "Use of const booleans: {{booleans}}",
 };
 
-/** USELESS RULES **/
-export const rdNoNewRec = {
-    code: "ACL202",
-    messageTemplate: "R/D: name 'newRec' is not defined",
+export const lintInfoMissingMemo: Lint = {
+    code: "GAR910",
+    level: "info",
+    messageTemplate: "Missing memo",
 };
 
-export const colGeneric = {
-    code: "ACL204",
+/** 2. USELESS RULES **/
+export const lintWarningReadDeleteNoNewRec: Lint = {
+    code: "GAR520",
+    level: "warning",
+    messageTemplate: "Read/Delete: name 'newRec' is not defined",
+};
+
+export const lintInfoMoreGenericCol: Lint = {
+    code: "GAR820",
+    level: "info",
     messageTemplate: "Unnecessary rule: a more generic rule exists (col *)"
 };
 
-export const tableGeneric = {
-    code: "ACL205",
+export const lintInfoMoreGenericTable: Lint = {
+    code: "GAR821",
+    level: "info",
     messageTemplate: "Unnecessary rule: a more generic rule exists (table *)"
 };
 
-export const duplicate = {
-    code: "ACL206",
+export const lintInfoDuplicate: Lint = {
+    code: "GAR823",
+    level: "info",
     messageTemplate: "Unnecessary rule: an identical rule exists"
 };
 
-export const opposite = {
-    code: "ACL207",
+export const lintInfoOpposite: Lint = {
+    code: "GAR824",
+    level: "info",
     messageTemplate: "Unnecessary rule: an opposite rule exists"
 };
 
-/** TYPES **/
-export const isIsNotForNone = {
-    code: "ACL301",
-    messageTemplate: `Use "is"/"is not" for None comparison`,
-};
-
-export const dontIsIsNotIfNotNone = {
-    code: "ACL302",
-    messageTemplate: `Don't use "is"/"is not" if it's not for None comparison`,
-};
-
-export const incompatibleRefsComparison = {
-    code: "ACL303",
-    messageTemplate: `Comparison of incompatible refs: {{tableId1}} vs {{tableId2}}`,
-};
-
-export const avoidAnyType = {
-    code: "ACL304",
-    messageTemplate: `Avoid any type: {{value}}`,
-};
-
-export const dontUseDate = {
-    code: "ACL305",
+/** 3. TYPES **/
+export const lintSevereDate: Lint = {
+    code: "GAR230",
+    level: "severe",
     messageTemplate: `Don't use date type in ACL`,
 };
 
-export const eqIncompatibleTypes = {
-    code: "ACL310",
+export const lintSevereEqIncompatibleTypes: Lint = {
+    code: "GAR231",
+    level: "severe",
     messageTemplate: `Can't check equality between {{type1}} and {{type2}}`,
 };
 
-export const ltIncompatibleTypes = {
-    code: "ACL311",
+export const lintSevereLtIncompatibleTypes: Lint = {
+    code: "GAR232",
+    level: "severe",
     messageTemplate: `Can't check order between {{type1}} and {{type2}}`,
 };
 
-export const conditionIsBoolean = {
-    code: "ACL312",
+export const lintSevereConditionIsBoolean: Lint = {
+    code: "GAR233",
+    level: "severe",
     messageTemplate: `A condition should be a boolean`,
 };
 
-export const notExpectsBoolean = {
-    code: "ACL313",
-    messageTemplate: `Use not only for booleans`,
-};
-
-export const arithError = {
-    code: "ACL314",
+export const lintSevereArithError: Lint = {
+    code: "GAR234",
+    level: "severe",
     messageTemplate: `Arithmetic operation between non numeric types`,
 };
 
-export const listElementError = {
-    code: "ACL316",
+export const lintSevereListElementError: Lint = {
+    code: "GAR235",
+    level: "severe",
     messageTemplate: `List elements of different types`,
 };
 
-export const logicError = {
-    code: "ACL315",
+export const lintWarningIncompatibleRefs: Lint = {
+    code: "GAR530",
+    level: "warning",
+    messageTemplate: `Comparison of incompatible refs: {{tableId1}} vs {{tableId2}}`,
+};
+
+export const lintWarningAny: Lint = {
+    code: "GAR531",
+    level: "warning",
+    messageTemplate: `Avoid any type: {{value}}`,
+};
+
+export const lintWarningNotExpectsBoolean: Lint = {
+    code: "GAR532",
+    level: "warning",
+    messageTemplate: `Use not only for booleans`,
+};
+
+export const lintWarningIsNone: Lint = {
+    code: "GAR630",
+    level: "warning",
+    messageTemplate: `Use "is"/"is not" for None comparison`,
+};
+
+export const lintWarningDontIs: Lint = {
+    code: "GAR631",
+    level: "warning",
+    messageTemplate: `Don't use "is"/"is not" if it's not for None comparison`,
+};
+
+export const lintWarningLogicError: Lint = {
+    code: "GAR632",
+    level: "warning",
     messageTemplate: `And/or for booleans`,
 };
 
-/** ACCESS **/
-export const uRecAndNewRec = {
-    code: "ACL203",
-    messageTemplate: "U: checks 'newRec' but not 'rec'",
-};
-
-export const wildcardPermission = {
-    code: "ACL201",
+/** 4. ACCESS **/
+export const lintSevereWildcardPermission: Lint = {
+    code: "GAR140",
+    level: "severe",
     messageTemplate: "Permission allowed to *"
 };
 
+export const lintSevereUpdateRecNewRec: Lint = {
+    code: "GAR141",
+    level: "severe",
+    messageTemplate: "U: checks 'newRec' but not 'rec'",
+};
+
+
 /** MISC **/
-export const constEmail = {
-    code: "GAR001",
+export const lintInfoConstEmail: Lint = {
+    code: "GAR902",
+    level: "info",
     messageTemplate: "Some email consts found in users condition: {{emails}}"
 };
 
-export const attrUserName = {
-    code: "GAR010",
+export const lintSeverAttrUserName: Lint = {
+    code: "GAR102",
+    level: "severe",
     messageTemplate: "Don't use user.Name, use user.Email"
 };
 
 /** Lints **/
 function missingMemoLint(rule: ACLRule) {
     if (rule.memo === "") {
-        rule.lintResults.add(createLintResult(missingMemo));
+        rule.lintResults.add(createLintResult(lintInfoMissingMemo));
     }
 }
 
 function wildcardPermissionLint(rule: AtomicRule) {
     const users = rule.users;
     if (users.length === 0 && rule.permission.value) {
-        rule.lintResults.add(createLintResult(wildcardPermission));
+        rule.lintResults.add(createLintResult(lintSevereWildcardPermission));
     }
 }
 
@@ -189,22 +218,22 @@ function recNewRecLint(rule: AtomicRule) {
     switch (rule.permission.code) {
         case "C":
             if (rule.recs.some((r) => r.objDeps.has("rec"))) {
-                rule.lintResults.add(createLintResult(cNewRec));
+                rule.lintResults.add(createLintResult(lintWarningCreateUseNewRec));
             }
             break;
         case "R":
             if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
-                rule.lintResults.add(createLintResult(rdNoNewRec));
+                rule.lintResults.add(createLintResult(lintWarningReadDeleteNoNewRec));
             }
             break;
         case "U":
             if (rule.recs.some((r) => r.objDeps.has("newRec")) && !rule.recs.some((r) => r.objDeps.has("rec"))) {
-                rule.lintResults.add(createLintResult(uRecAndNewRec));
+                rule.lintResults.add(createLintResult(lintSevereUpdateRecNewRec));
             }
             break;
         case "D":
             if (rule.recs.some((r) => r.objDeps.has("newRec"))) {
-                rule.lintResults.add(createLintResult(rdNoNewRec));
+                rule.lintResults.add(createLintResult(lintWarningReadDeleteNoNewRec));
             }
             break;
     }
@@ -265,20 +294,20 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
                     if (sameUsers && sameRecs) {
                         if (sameResource) {
                             // this is basically the same rule!
-                            otherRule.lintResults.add(createLintResult(duplicate));
+                            otherRule.lintResults.add(createLintResult(lintInfoDuplicate));
                             // same permission: this does not stop the investigation.
                         } else {
                             // different resource: look to what has changed
                             // is it more generic?
                             if (otherRule.resource.colId === "*" && curRule.resource.colId !== "*") {
                                 // more generic column
-                                curRule.lintResults.add(createLintResult(colGeneric));
+                                curRule.lintResults.add(createLintResult(lintInfoMoreGenericCol));
                                 // we found what we were looking for
                                 break;
                             }
                             if (otherRule.resource.tableId === "*" && curRule.resource.tableId !== "*") {
                                 // more generic table
-                                curRule.lintResults.add(createLintResult(tableGeneric));
+                                curRule.lintResults.add(createLintResult(lintInfoMoreGenericTable));
                                 // we found what we were looking for
                                 break;
                             }
@@ -293,7 +322,7 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
                     if (sameResource) {
                         if (sameUsers && sameRecs) {
                             // this is basically the same rule with an opposite permission!
-                            otherRule.lintResults.add(createLintResult(opposite));
+                            otherRule.lintResults.add(createLintResult(lintInfoOpposite));
                             break;
                         } else {
                             // we're talking about the same table/column
@@ -306,6 +335,56 @@ function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
                         // just continue the journey
                     }
                 }
+            }
+        }
+    }
+}
+
+function shouldReadLint(rules: AtomicRule[]) {
+    if (rules.length === 0) {
+        return;
+    }
+
+    // split into buckets
+    const atomicRulesByColIdByTableId = new Map<string, Map<string, AtomicRule[]>>();
+    rules.forEach(rule => {
+        if (rule.resource.tableId === "*") {
+            let _atomicRulesByColId: Map<string, AtomicRule[]> = getOrDefault(atomicRulesByColIdByTableId, "*", (_) => new Map());
+            for (let atomicRulesByColId of atomicRulesByColIdByTableId.values()) {
+                let _atomicRules: AtomicRule[] = getOrDefault(atomicRulesByColId, "*", (_) => []);
+                for (let atomicRules of atomicRulesByColId.values()) {
+                    atomicRules.push(rule);
+                }
+            }
+        } else {
+            let atomicRulesByColId: Map<string, AtomicRule[]> = getOrDefault(atomicRulesByColIdByTableId, rule.resource.tableId, (_) => new Map());
+            if (rule.resource.colId === "*") {
+                let _atomicRules: AtomicRule[] = getOrDefault(atomicRulesByColId, rule.resource.colId, (_) => []);
+                for (let atomicRules of atomicRulesByColId.values()) {
+                    atomicRules.push(rule);
+                }
+            } else {
+                let atomicRules: AtomicRule[] = getOrDefault(atomicRulesByColId, rule.resource.colId, (_) => []);
+                atomicRules.push(rule);
+            }
+        }
+    });
+
+    const buckets = new Array<AtomicRule[]>();
+    for (const atomicRulesByColId of atomicRulesByColIdByTableId.values()) {
+        for (const atomicRules of atomicRulesByColId.values()) {
+            buckets.push(atomicRules);
+        }
+    }
+
+    let i = 0;
+    for (const bucket of buckets) {
+        i = i + 1;
+        for (const [curIndex, curRule] of bucket.entries()) {
+            // always look below
+            for (const otherRule of bucket.slice(curIndex + 1)) {
+                // if we find a U or D then /R
+                // if we find a C then /R
             }
         }
     }
@@ -332,7 +411,7 @@ function constEmailLint(rule: AtomicRule) {
 
 
     if (emailsFound.size !== 0) {
-        rule.lintResults.add(new LintResult(constEmail, {emails: [...emailsFound].join(", ")}));
+        rule.lintResults.add(new LintResult(lintInfoConstEmail, {emails: [...emailsFound].join(", ")}));
     }
 }
 
@@ -350,7 +429,7 @@ function attrUserNameLint(rule: AtomicRule) {
     });
 
     if (nameFound) {
-        rule.lintResults.add(new LintResult(attrUserName));
+        rule.lintResults.add(new LintResult(lintSeverAttrUserName));
     }
 }
 
@@ -372,7 +451,7 @@ function constTrueFalseLint(rule: AtomicRule) {
     rule.recs.forEach(callback);
 
     if (booleansFound.size !== 0) {
-        rule.lintResults.add(new LintResult(constTrueFalse, {booleans: [...booleansFound].join(", ")}));
+        rule.lintResults.add(new LintResult(lintWarningConstTrueFalse, {booleans: [...booleansFound].join(", ")}));
     }
 }
 
@@ -399,7 +478,7 @@ class TypesChecker {
         for (const rec of this.rule.recs) {
             const node = rec.node as RawNode;
             if (this.getType(node).type !== "Bool") {
-                this.rule.lintResults.add(new LintResult(conditionIsBoolean));
+                this.rule.lintResults.add(new LintResult(lintSevereConditionIsBoolean));
             }
         }
     }
@@ -461,7 +540,7 @@ class TypesChecker {
         const child2 = node.children[1] as RawNode;
         const type2 = this.getType(child2);
         if (type2.type !== "Null") {
-            this.rule.lintResults.add(new LintResult(dontIsIsNotIfNotNone));
+            this.rule.lintResults.add(new LintResult(lintWarningDontIs));
         }
     }
 
@@ -472,24 +551,24 @@ class TypesChecker {
         const type2 = this.getType(child2);
 
         if (type1.type === "Any") {
-            this.rule.lintResults.add(new LintResult(avoidAnyType, {value: child1}));
+            this.rule.lintResults.add(new LintResult(lintWarningAny, {value: child1}));
             return;
         }
         if (type2.type === "Any") {
-            this.rule.lintResults.add(new LintResult(avoidAnyType, {value: child2}));
+            this.rule.lintResults.add(new LintResult(lintWarningAny, {value: child2}));
             return;
         }
         if (type1.type === "Null" || type2.type === "Null") {
-            this.rule.lintResults.add(new LintResult(isIsNotForNone));
+            this.rule.lintResults.add(new LintResult(lintWarningIsNone));
             return;
         }
         if (type1.type === "Date" || type2.type === "Date" || type1.type === "DateTime" || type2.type === "DateTime") {
-            this.rule.lintResults.add(new LintResult(dontUseDate));
+            this.rule.lintResults.add(new LintResult(lintSevereDate));
             return;
         }
         if (type1.type === "Ref" && type2.type === "Ref") {
             if (type1.tableId !== type2.tableId) {
-                this.rule.lintResults.add(new LintResult(incompatibleRefsComparison, {
+                this.rule.lintResults.add(new LintResult(lintWarningIncompatibleRefs, {
                     tableId1: type1.tableId,
                     tableId2: type2.tableId
                 }));
@@ -498,7 +577,7 @@ class TypesChecker {
         }
         if (type1.type === "RefList" && type2.type === "RefList") {
             if (type1.tableId !== type2.tableId) {
-                this.rule.lintResults.add(new LintResult(incompatibleRefsComparison, {
+                this.rule.lintResults.add(new LintResult(lintWarningIncompatibleRefs, {
                     tableId1: type1.tableId,
                     tableId2: type2.tableId
                 }));
@@ -511,7 +590,7 @@ class TypesChecker {
                 if (type2.type === "Choice") {
                     // if child1.isConst()
                 } else if (type2.type !== "Text") {
-                    this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                    this.rule.lintResults.add(new LintResult(lintSevereEqIncompatibleTypes, {
                         type1: type1.type,
                         type2: type2.type
                     }));
@@ -524,7 +603,7 @@ class TypesChecker {
                     case "Int":
                         break;
                     default:
-                        this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                        this.rule.lintResults.add(new LintResult(lintSevereEqIncompatibleTypes, {
                             type1: type1.type,
                             type2: type2.type
                         }));
@@ -534,7 +613,7 @@ class TypesChecker {
                 switch (type2.type) {
                     case "Text":
                     default:
-                        this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                        this.rule.lintResults.add(new LintResult(lintSevereEqIncompatibleTypes, {
                             type1: type1.type,
                             type2: type2.type
                         }));
@@ -542,7 +621,7 @@ class TypesChecker {
                 break;
             case "Bool":
                 if (type2.type != "Bool") {
-                    this.rule.lintResults.add(new LintResult(eqIncompatibleTypes, {
+                    this.rule.lintResults.add(new LintResult(lintSevereEqIncompatibleTypes, {
                         type1: type1.type,
                         type2: type2.type
                     }));
@@ -558,7 +637,7 @@ class TypesChecker {
         const type2 = this.getType(child2);
 
         if (!(this.isNumeric(type1) && this.isNumeric(type2))) {
-            this.rule.lintResults.add(new LintResult(ltIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+            this.rule.lintResults.add(new LintResult(lintSevereLtIncompatibleTypes, {type1: type1.type, type2: type2.type}));
         }
     }
 
@@ -575,7 +654,7 @@ class TypesChecker {
         const child = node.children[0] as RawNode;
         const type = this.getType(child);
         if (type.type !== "Bool" && type.type !== "Null") {
-            this.rule.lintResults.add(new LintResult(notExpectsBoolean));
+            this.rule.lintResults.add(new LintResult(lintWarningNotExpectsBoolean));
         }
     }
 
@@ -669,7 +748,7 @@ class TypesChecker {
         const type1 = this.getType(child1);
         const type2 = this.getType(child2);
         if (!(this.isNumeric(type1) && this.isNumeric(type2))) {
-            this.rule.lintResults.add(new LintResult(arithError)); // TODO add parameters to message
+            this.rule.lintResults.add(new LintResult(lintSevereArithError)); // TODO add parameters to message
         }
     }
 
@@ -683,14 +762,14 @@ class TypesChecker {
         const type1 = this.getType(child1);
         const type2 = this.getType(child2);
         if (!(type1.type === "Bool" && type1.type === "Bool")) {
-            this.rule.lintResults.add(new LintResult(logicError)); // TODO add parameters to message
+            this.rule.lintResults.add(new LintResult(lintWarningLogicError)); // TODO add parameters to message
         }
     }
 
     private listCheck(node: RawNode) {
         let types = node.children.map(c => this.getType(c as RawNode).type);
         if (!(types.every(t => t === t[0]))) {
-            this.rule.lintResults.add(new LintResult(listElementError)); // TODO add parameters to message
+            this.rule.lintResults.add(new LintResult(lintSevereListElementError)); // TODO add parameters to message
         }
     }
 }

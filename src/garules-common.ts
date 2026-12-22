@@ -498,6 +498,7 @@ export class LintResult {
 
 export interface Lint {
     code: string;
+    level: "info" | "warning" | "severe";
     messageTemplate: string;
 }
 
