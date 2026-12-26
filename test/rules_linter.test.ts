@@ -1,6 +1,13 @@
 import {expect, mockObject} from "earl";
 import {ACLRule, AtomicRule, Leaf, OneColResource, Permission, RawNode, Resource} from "../src/garules-common";
-import {BOOL_TYPE, createRulesLinter, NUMERIC_TYPE, RulesLinter, TEXT_TYPE} from "../src/garules-lint";
+import {
+    BOOL_TYPE,
+    createRulesLinter,
+    NUMERIC_TYPE,
+    RulesLinter,
+    TEXT_TYPE,
+    rulesConsistencyLintGroup
+} from "../src/garules-lint";
 
 describe("RulesLinter", () => {
     const aLeafRec = {
@@ -67,7 +74,6 @@ describe("RulesLinter", () => {
         expect(rAllUsers.sortedLintCodes).toEqual(["GAR140"]); // permission allowed to *
     });
 
-
     it("covers RulesLinter duplicate and opposite rules 2", () => {
         const linter = createRulesLinter(aColTypeByColIdByTableId);
         const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
@@ -109,11 +115,11 @@ describe("RulesLinter", () => {
         );
 
         linter.lintAtomicRulesInPlace([rule]);
-        expect(rule.sortedLintCodes).toEqual(["GAR902"]);
+        expect(rule.sortedLintCodes).toEqual(["GAR950"]);
         const lintResults = rule.sortedLintResults;
         expect(lintResults.length).toEqual(1);
         const result = lintResults[0];
-        expect(result.code).toEqual("GAR902");
+        expect(result.code).toEqual("GAR950");
         expect(result.message).toEqual("Some email consts found in users condition: mike@example.org");
     });
 
@@ -172,12 +178,46 @@ describe("RulesLinter", () => {
         );
 
         linter.lintAtomicRulesInPlace([rule]);
-        expect(rule.sortedLintCodes).toEqual(["GAR102"]);
+        expect(rule.sortedLintCodes).toEqual(["GAR146"]);
         const lintResults = rule.sortedLintResults;
         expect(lintResults.length).toEqual(1);
         const result = lintResults[0];
-        expect(result.code).toEqual("GAR102");
+        expect(result.code).toEqual("GAR146");
         expect(result.message).toEqual("Don't use user.Name, use user.Email");
     });
 
+    it("checks wildcard", () => {
+        const leafUser = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: "a" };
+
+        const r1 = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const r2 = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "C2"), [aLeafRec], mockObject<ACLRule>());
+        const r3 = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "C2"), [aLeafRec], mockObject<ACLRule>());
+        const r4 = new AtomicRule(
+            [leafUser], Permission.of("R", false), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("T1", "*"), [aLeafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule(
+            [leafUser], Permission.of("R", true), new OneColResource("*", "*"), [aLeafRec], mockObject<ACLRule>());
+        const r5 = new AtomicRule(
+            [leafUser], Permission.of("C", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const r6 = new AtomicRule(
+            [leafUser], Permission.of("D", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+        const rAllUsers = new AtomicRule(
+            [], Permission.of("R", true), new OneColResource("T1", "C1"), [aLeafRec], mockObject<ACLRule>());
+
+        rulesConsistencyLintGroup([r1, r2, r3, r4, rWildCol, rWildTable, r5, r6, rAllUsers]);
+
+        expect(r1.sortedLintCodes).toBeEmpty();
+        expect(r2.sortedLintCodes).toBeEmpty();
+        expect(r3.sortedLintCodes).toEqual(["GAR820", "GAR823"]); // col * (wildCol) + r2 identical
+        expect(r4.sortedLintCodes).toEqual(["GAR824"]); // r1 opposite
+        expect(rWildCol.sortedLintCodes).toEqual(["GAR821"]); // table * (wildTable)
+        expect(rWildTable.sortedLintCodes).toBeEmpty();
+        expect(r5.sortedLintCodes).toEqual(["GAR550"]);
+        expect(r6.sortedLintCodes).toEqual(["GAR522", "GAR550"]);
+        expect(rAllUsers.sortedLintCodes).toBeEmpty();
+    });
 });

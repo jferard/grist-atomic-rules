@@ -368,6 +368,22 @@ export class AtomicRule {
         return this.parentRule.rulePos;
     }
 
+    get recsValue(): string {
+        return leavesToExpression(this.recs);
+    }
+
+    get usersValue(): string {
+        return leavesToExpression(this.users);
+    }
+
+    get tableId(): string {
+        return this.resource.tableId;
+    }
+
+    get colId(): string {
+        return this.resource.colId;
+    }
+
     static compare(a: AtomicRule, b: AtomicRule): number {
         const cmpTable = OneColResource.compareTable(a.resource.tableId, b.resource.tableId);
         if (cmpTable !== 0) {

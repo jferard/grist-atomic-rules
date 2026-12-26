@@ -7,7 +7,7 @@ import {
     JSONPrimitive,
     Leaf,
     Lint,
-    LintResult,
+    LintResult, Permission,
     RawNode
 } from "./garules-common";
 import {Extractor} from "./grist-atomic-rules";
@@ -16,6 +16,8 @@ function createLintResult(lint: Lint, vars?: object): LintResult {
     return new LintResult(lint, vars);
 }
 
+// TODO: add isFormula
+// TODO: add isTriggerFormula
 export type ColType =
     { type: "Text" }
     | { type: "Numeric" }
@@ -47,7 +49,7 @@ type LintAtomicRuleGroup = (rules: AtomicRule[], colTypeByColIdByTableId: Map<st
  * 2. severe type
  * 5. warning ACL
  * 6. warning Python
- * 8. info unncessary
+ * 8. info un-necessary
  * 9. info */
 
 /** 1. QUALITY **/
@@ -69,11 +71,23 @@ export const lintInfoMissingMemo: Lint = {
     messageTemplate: "Missing memo",
 };
 
+export const lintInfoExtraIgnore: Lint = {
+    code: "GAR911",
+    level: "info",
+    messageTemplate: "'!GARXXX' in memo does not match any warning",
+};
+
 /** 2. USELESS RULES **/
 export const lintWarningReadDeleteNoNewRec: Lint = {
     code: "GAR520",
     level: "warning",
     messageTemplate: "Read/Delete: name 'newRec' is not defined",
+};
+
+export const lintWarningUpdateCantRead: Lint = {
+    code: "GAR522",
+    level: "warning",
+    messageTemplate: "Update/Delete, but can't Read",
 };
 
 export const lintInfoMoreGenericCol: Lint = {
@@ -183,22 +197,85 @@ export const lintSevereWildcardPermission: Lint = {
 export const lintSevereUpdateRecNewRec: Lint = {
     code: "GAR141",
     level: "severe",
-    messageTemplate: "U: checks 'newRec' but not 'rec'",
+    messageTemplate: "Update: checks 'newRec' but not 'rec'",
 };
 
+export const lintSevereStructure: Lint = {
+    code: "GAR142",
+    level: "severe",
+    messageTemplate: "Structure: non OWNER can update structure",
+};
 
-/** MISC **/
+export const lintSevereFormula: Lint = {
+    code: "GAR143",
+    level: "severe",
+    messageTemplate: "Formula: non OWNER can update formula",
+};
+
+export const lintSevereRecreate: Lint = {
+    code: "GAR144",
+    level: "severe",
+    messageTemplate: "User can't Update rec, but can Delete/Create",
+};
+
+export const lintSevereGiveSelfUpdate: Lint = {
+    code: "GAR145",
+    level: "severe",
+    messageTemplate: "User can give himself the right to Read/Create/Update/Delete",
+};
+
+export const lintSevereAttrUserName: Lint = {
+    code: "GAR146",
+    level: "severe",
+    messageTemplate: "Don't use user.Name, use user.Email"
+};
+
+export const lintSevereUserAttribute: Lint = {
+    code: "GAR147",
+    level: "severe",
+    messageTemplate: "User attribute ou userAttribute does not exist",
+};
+
+export const lintWarningUdpateUserAttribute: Lint = {
+    // can be more specific
+    code: "GAR540",
+    level: "warning",
+    messageTemplate: "Non OWNER can Create/Update/Delete userAttributes table",
+};
+
+export const lintWarningReadUserAttribute: Lint = {
+    // can be more specific
+    code: "GAR541",
+    level: "warning",
+    messageTemplate: "Non OWNER can Read userAttributes table",
+};
+
+/** 5. MISC **/
 export const lintInfoConstEmail: Lint = {
-    code: "GAR902",
+    code: "GAR950",
     level: "info",
     messageTemplate: "Some email consts found in users condition: {{emails}}"
 };
 
-export const lintSeverAttrUserName: Lint = {
-    code: "GAR102",
-    level: "severe",
-    messageTemplate: "Don't use user.Name, use user.Email"
+export const lintWarningCreateRead: Lint = {
+    code: "GAR550",
+    level: "warning",
+    messageTemplate: "User can create but not read"
 };
+
+export const lintInfoCognitiveComplexity: Lint = {
+    // https://www.sonarsource.com/docs/CognitiveComplexity.pdf
+    code: "GAR951",
+    level: "info",
+    messageTemplate: "Complex rule"
+};
+
+export const lintInfoTableComplexity: Lint = {
+    code: "GAR952",
+    level: "info",
+    messageTemplate: "Number of conditions on a table"
+};
+
 
 /** Lints **/
 function missingMemoLint(rule: ACLRule) {
@@ -240,7 +317,226 @@ function recNewRecLint(rule: AtomicRule) {
 }
 
 
-function unnecessaryRuleLintGroup(rules: AtomicRule[]) {
+type PState = {
+    cause: AtomicRule;
+    value: boolean | null;
+}
+
+
+class CRUDState {
+    R: PState | null;
+    C: PState | null;
+    U: PState | null;
+    D: PState | null;
+    S: PState | null;
+
+    constructor() {
+        this.R = null;
+        this.C = null;
+        this.U = null;
+        this.D = null;
+        this.S = null;
+    }
+
+    update(rule: AtomicRule) {
+        const p = rule.permission;
+        this[p.code] = { cause: rule, value: p.value};
+    }
+
+    unset(rule: AtomicRule) {
+        const p = rule.permission;
+        this[p.code] = null;
+    }
+
+    isnull(): boolean {
+        return this.R === null && this.C === null && this.U === null && this.D === null && this.S === null;
+    }
+}
+
+class UnnecessaryRuleLinter {
+    crudStateByRecByUsersByColIdByTableId: Map<string, Map<string, Map<string, Map<string, CRUDState>>>>;
+
+    constructor() {
+        this.crudStateByRecByUsersByColIdByTableId = new Map<string, Map<string, Map<string, Map<string, CRUDState>>>>();
+    }
+
+    get(rule: AtomicRule): CRUDState | undefined {
+        return this.crudStateByRecByUsersByColIdByTableId.get(rule.tableId)?.get(rule.colId)?.get(rule.usersValue)?.get(rule.recsValue);
+    }
+
+    update(rule: AtomicRule): CRUDState {
+        let storedState = this.createEmpty(rule);
+        storedState.update(rule);
+        return storedState;
+    }
+
+    createEmpty(rule: AtomicRule): CRUDState {
+        let crudStateByRecByUsersByColId = this.crudStateByRecByUsersByColIdByTableId.get(rule.tableId);
+        if (crudStateByRecByUsersByColId === undefined) {
+            crudStateByRecByUsersByColId = new Map();
+            this.crudStateByRecByUsersByColIdByTableId.set(rule.tableId, crudStateByRecByUsersByColId);
+        }
+
+        let crudStateByRecByUsers = crudStateByRecByUsersByColId.get(rule.colId);
+        if (crudStateByRecByUsers === undefined) {
+            crudStateByRecByUsers = new Map();
+            crudStateByRecByUsersByColId.set(rule.colId, crudStateByRecByUsers);
+        }
+
+        let crudStateByRec = crudStateByRecByUsers.get(rule.usersValue);
+        if (crudStateByRec === undefined) {
+            crudStateByRec = new Map();
+            crudStateByRecByUsers.set(rule.usersValue, crudStateByRec);
+        }
+
+        let storedState = crudStateByRec.get(rule.recsValue);
+        if (storedState === undefined) {
+            storedState = new CRUDState();
+            crudStateByRec.set(rule.recsValue, storedState);
+        }
+        return storedState;
+    }
+
+    cleanUpRules(rule: AtomicRule) {
+        // remove all rules that this rule supersedes
+        const crudStateByRecByUsersByColId = this.crudStateByRecByUsersByColIdByTableId.get(rule.tableId);
+        if (crudStateByRecByUsersByColId === undefined) {
+            return;
+        }
+        const crudStateByRecsByUsers = crudStateByRecByUsersByColId.get(rule.colId);
+        if (crudStateByRecsByUsers === undefined) {
+            return;
+        }
+        for (const [users, crudStateByRecs] of crudStateByRecsByUsers.entries()) {
+            const differentUsers = users !== rule.usersValue;
+            for (const [recs, crudState] of crudStateByRecs.entries()) {
+                if (differentUsers || recs !== rule.recsValue) {
+                    const curP = rule.permission;
+                    crudState[curP.code] = null;
+                    if (crudState.isnull()) {
+                        crudStateByRecs.delete(recs);
+                    }
+                }
+            }
+        }
+    }
+
+    get tablesIds(): string[] {
+        return [...this.crudStateByRecByUsersByColIdByTableId.keys()];
+    }
+
+    nonWildcardTableStates(rule: AtomicRule) {
+        const states: CRUDState[] = [];
+        for (const [tableId, crudStateByRecByUsersByColId] of this.crudStateByRecByUsersByColIdByTableId.entries()) {
+            if (tableId === "*") {
+                continue;
+            }
+            let crudStateByRecByUsers = crudStateByRecByUsersByColId.get(rule.colId);
+            if (crudStateByRecByUsers === undefined) {
+                continue;
+            }
+            let crudStateByRec = crudStateByRecByUsers.get(rule.usersValue);
+            if (crudStateByRec === undefined) {
+                continue;
+            }
+            let crudState = crudStateByRec.get(rule.recsValue);
+            if (crudState === undefined) {
+                continue;
+            }
+            states.push(crudState);
+        }
+        return states;
+    }
+
+    nonWildcardColStates(rule: AtomicRule) {
+        const states: CRUDState[] = [];
+        const crudStateByRecByUsersByColId = this.crudStateByRecByUsersByColIdByTableId.get(rule.tableId);
+        if (crudStateByRecByUsersByColId === undefined) {
+            return states;
+        }
+
+        for (const [colId, crudStateByRecByUsers] of crudStateByRecByUsersByColId.entries()) {
+            if (colId === "*") {
+                continue;
+            }
+            let crudStateByRec = crudStateByRecByUsers.get(rule.usersValue);
+            if (crudStateByRec === undefined) {
+                continue;
+            }
+            let crudState = crudStateByRec.get(rule.recsValue);
+            if (crudState === undefined) {
+                continue;
+            }
+            states.push(crudState);
+        }
+        return states;
+    }
+}
+
+export function rulesConsistencyLintGroup(rules: AtomicRule[]) {
+    if (rules.length === 0) {
+        return;
+    }
+
+    const [firstRule, ...otherRules] = rules;
+
+    let linter = new UnnecessaryRuleLinter();
+    linter.update(firstRule);
+
+    let prevRule = firstRule;
+
+    for (const curRule of otherRules) {
+        const curP = curRule.permission;
+
+        let storedState = linter.get(curRule);
+        if (storedState === undefined) {
+            storedState = linter.createEmpty(curRule);
+        }
+
+        if (curRule.tableId === "*" && prevRule.tableId !== "*") { // new table
+            // we just reached wildcard table, let's check all rules before
+            for (const otherState of linter.nonWildcardTableStates(curRule)) {
+                const otherPState = otherState[curP.code];
+                if (otherPState !== null && otherPState.value === curP.value) {
+                    otherPState.cause.lintResults.add(new LintResult(lintInfoMoreGenericTable));
+                }
+            }
+        } else if (curRule.colId === "*" && prevRule.colId !== "*") { // new col
+            // we just reached wildcard col, let's check all rules before
+            for (const otherState of linter.nonWildcardColStates(curRule)) {
+                const otherPState = otherState[curP.code];
+                if (otherPState !== null && otherPState.value === curP.value) {
+                    otherPState.cause.lintResults.add(new LintResult(lintInfoMoreGenericCol));
+                }
+            }
+        } else {
+            const storedPState = storedState[curP.code];
+            if (storedPState !== null) {
+                if (storedPState.value === curP.value) {
+                    curRule.lintResults.add(new LintResult(lintInfoDuplicate));
+                } else if (storedPState.value === !curP.value) {
+                    curRule.lintResults.add(new LintResult(lintInfoOpposite));
+                }
+            }
+        }
+
+        linter.cleanUpRules(curRule);
+        const newState = linter.update(curRule); // add the current permission and forget other permissions
+
+        if (newState.R?.value === false) {
+            if (newState.C?.value === true) {
+                curRule.lintResults.add(new LintResult(lintWarningCreateRead));
+            }
+            if (newState.U?.value === true || newState.D?.value === true) {
+                curRule.lintResults.add(new LintResult(lintWarningUpdateCantRead));
+            }
+        }
+
+        prevRule = curRule;
+    }
+}
+
+function unnecessaryRuleLintGroup2(rules: AtomicRule[]) {
     if (rules.length === 0) {
         return;
     }
@@ -429,7 +725,7 @@ function attrUserNameLint(rule: AtomicRule) {
     });
 
     if (nameFound) {
-        rule.lintResults.add(new LintResult(lintSeverAttrUserName));
+        rule.lintResults.add(new LintResult(lintSevereAttrUserName));
     }
 }
 
@@ -637,7 +933,10 @@ class TypesChecker {
         const type2 = this.getType(child2);
 
         if (!(this.isNumeric(type1) && this.isNumeric(type2))) {
-            this.rule.lintResults.add(new LintResult(lintSevereLtIncompatibleTypes, {type1: type1.type, type2: type2.type}));
+            this.rule.lintResults.add(new LintResult(lintSevereLtIncompatibleTypes, {
+                type1: type1.type,
+                type2: type2.type
+            }));
         }
     }
 
@@ -798,6 +1097,7 @@ export class RulesLinter {
         this.aclGroupLints = aclGroupLints;
         this.atomicLints = atomicLints;
         this.atomicGroupLints = atomicGroupLints;
+
     }
 
     lintRulesInPlace(rules: ACLRule[]) {
@@ -837,6 +1137,6 @@ export function createRulesLinter(colTypeByColIdByTableId: Map<string, Map<strin
         [missingMemoLint],
         [],
         [wildcardPermissionLint, recNewRecLint, constEmailLint, constTrueFalseLint, attrUserNameLint, typesLint],
-        [unnecessaryRuleLintGroup],
+        [rulesConsistencyLintGroup],
     );
 }
