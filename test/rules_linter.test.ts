@@ -436,4 +436,155 @@ describe("RulesLinter", () => {
         linter.lintAtomicRulesInPlace([rule]);
         expect(rule.sortedLintCodes).toBeEmpty();
     });
+
+    it("checks GAR236: Can't check 'in' for strings if the value is not a string", () => {
+        const linter = makeAtomicLinter([["str", TEXT_TYPE], ["num", NUMERIC_TYPE]]);
+        const rule = makeReadRule(RawNode.of("In", [rawAttr("rec", "num"), rawAttr("rec", "str")]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["GAR236"]);
+    });
+
+    it("checks GAR236: Can't check 'in' for choice if the value is not a string", () => {
+        const linter = makeAtomicLinter([["choice", { type: "Choice", values: ["A"] }], ["num", NUMERIC_TYPE]]);
+        const rule = makeReadRule(RawNode.of("In", [rawAttr("rec", "num"), rawAttr("rec", "choice")]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["GAR236"]);
+    });
+
+    it("checks GAR231: 'in' with RefList and incompatible or non-Ref types", () => {
+        const linter = makeAtomicLinter([
+            ["refList", { type: "RefList", tableId: "T1" }],
+            ["otherRef", { type: "Ref", tableId: "T2" }],
+        ]);
+        const rules = [
+            makeReadRule(RawNode.of("In", [rawAttr("rec", "otherRef"), rawAttr("rec", "refList")])),
+            makeReadRule(RawNode.of("In", [rawConst(1), rawAttr("rec", "refList")])),
+        ];
+
+        linter.lintAtomicRulesInPlace(rules);
+        expect(rules[0].sortedLintCodes).toEqual(["GAR231"]);
+        expect(rules[1].sortedLintCodes).toEqual(["GAR231"]);
+    });
+
+    it("checks GAR531: Unknown Name in expression resolves to ANY_TYPE", () => {
+        const linter = makeAtomicLinter([]);
+        const rule = makeReadRule(RawNode.of("Eq", [rawName("UNKNOWN_VAR"), rawConst(1)]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["GAR531"]);
+    });
+
+    it("checks GAR630: Unknown attribute or Comment resolves to NULL_TYPE", () => {
+        const linter = makeAtomicLinter([]);
+        const rules = [
+            makeReadRule(RawNode.of("Eq", [rawAttr("rec", "missingCol"), rawConst(1)])),
+            makeReadRule(RawNode.of("Eq", [RawNode.of("Comment", ["note"]), rawConst(1)])),
+        ];
+
+        linter.lintAtomicRulesInPlace(rules);
+        expect(rules[0].sortedLintCodes).toEqual(["GAR630"]);
+        expect(rules[1].sortedLintCodes).toEqual(["GAR630"]);
+    });
+
+    it("allows valid user.UserID, user.<attr>.id, and empty List without warnings", () => {
+        const schema = new Map([["Users", new Map<string, ColType>()]]);
+        const userAttrs = { name: "Profile", tableId: "Users", lookupColId: "Email", charId: "Email" };
+        const linter = new RulesLinter(schema, userAttrs, [], [], [typesLint], []);
+        const rules = [
+            makeReadRule(RawNode.of("Eq", [rawAttr("user", "UserID"), rawConst(42)])),
+            makeReadRule(RawNode.of("In", [
+                rawAttr("user", "Profile", "id"),
+                RawNode.of("List", []),
+            ])),
+        ];
+
+        linter.lintAtomicRulesInPlace(rules);
+        expect(rules[0].sortedLintCodes).toBeEmpty();
+        expect(rules[1].sortedLintCodes).toBeEmpty();
+    });
+
+    it("covers rulesConsistencyLintGroup with empty array", () => {
+        rulesConsistencyLintGroup([]);
+    });
+
+    it("covers cleanUpRules superseding rules", () => {
+        rulesConsistencyLintGroup([]);
+        const leafUser1 = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: null };
+        const leafUser2 = { value: "user.Email == 'b'", objDeps: new Set(["user"]), node: null };
+        const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: null };
+
+        const r1 = new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const r2 = new AtomicRule([leafUser2], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const rWildCol = new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec], mockObject<ACLRule>());
+        const rWildTable = new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("*", "*"), [leafRec], mockObject<ACLRule>());
+
+        rulesConsistencyLintGroup([r1, r2, rWildCol, rWildTable]);
+        expect(r1.sortedLintCodes).toBeEmpty();
+        expect(r2.sortedLintCodes).toBeEmpty();
+    });
+
+    it("covers nonWildcardTableStates and nonWildcardColStates early continues", () => {
+        const leafUser1 = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: null };
+        const leafUser2 = { value: "user.Email == 'b'", objDeps: new Set(["user"]), node: null };
+        const leafRec1 = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: null };
+        const leafRec2 = { value: "rec.A == 2", objDeps: new Set(["rec"]), node: null };
+
+        const rules = [
+            new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("T1", "C1"), [leafRec1], mockObject<ACLRule>()),
+            new AtomicRule([leafUser2], Permission.of("R", true), new OneColResource("T1", "C2"), [leafRec1], mockObject<ACLRule>()),
+            new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("T1", "C2"), [leafRec2], mockObject<ACLRule>()),
+            new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("T1", "*"), [leafRec1], mockObject<ACLRule>()),
+            new AtomicRule([leafUser1], Permission.of("R", true), new OneColResource("*", "*"), [leafRec1], mockObject<ACLRule>()),
+        ];
+
+        rulesConsistencyLintGroup(rules);
+        expect(rules[0].sortedLintCodes).toEqual(["GAR820"]);
+        expect(rules[1].sortedLintCodes).toBeEmpty();
+        expect(rules[2].sortedLintCodes).toBeEmpty();
+        expect(rules[3].sortedLintCodes).toEqual(["GAR821"]);
+        expect(rules[4].sortedLintCodes).toBeEmpty();
+    });
+
+    it("covers GAR231: Text compared with Choice", () => {
+        // Covers line 693 (type1 === "Text" && type2 === "Choice")
+        const linter = makeAtomicLinter([["str", TEXT_TYPE], ["choice", { type: "Choice", values: ["A"] }]]);
+        const rule = makeReadRule(RawNode.of("Eq", [rawAttr("rec", "str"), rawAttr("rec", "choice")]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toBeEmpty();
+    });
+
+    it("covers GAR531: non-primitive Const fallback in getConstType", () => {
+        const linter = makeAtomicLinter([]);
+        const rule = makeReadRule(RawNode.of("Eq", [rawConst(undefined as unknown as null), rawConst(1)]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toEqual(["GAR531"]);
+    });
+
+    it("covers GAR231: In check with valid Ref in RefList", () => {
+        // Covers lines 975-976 (valueType.tableId === containerType.tableId)
+        const linter = makeAtomicLinter([
+            ["ref", { type: "Ref", tableId: "T1" }],
+            ["refList", { type: "RefList", tableId: "T1" }],
+        ]);
+        const rule = makeReadRule(RawNode.of("In", [rawAttr("rec", "ref"), rawAttr("rec", "refList")]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toBeEmpty();
+    });
+
+    it("covers getListType with homogeneous elements", () => {
+        // Covers lines 1014-1015 (return { type: "List", eltType: firstType })
+        const linter = makeAtomicLinter([["num", NUMERIC_TYPE]]);
+        const rule = makeReadRule(RawNode.of("In", [
+            rawAttr("rec", "num"),
+            RawNode.of("List", [rawConst(1), rawConst(2)]),
+        ]));
+
+        linter.lintAtomicRulesInPlace([rule]);
+        expect(rule.sortedLintCodes).toBeEmpty();
+    });
 });

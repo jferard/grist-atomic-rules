@@ -919,7 +919,9 @@ class TypesChecker {
         const containerType = this.getType(container);
         switch (containerType.type) {
             case "List":
-                this.eqCheckAux(value, container.children[0] as RawNode);
+                if (container.children.length !== 0) {
+                    this.eqCheckAux(value, container.children[0] as RawNode);
+                }
                 break;
             case "RefList":
                 if (valueType.type === "Ref") {
