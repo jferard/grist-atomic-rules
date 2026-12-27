@@ -56,7 +56,7 @@ type LintAtomicRuleGroup = (rules: AtomicRule[], colTypeByColIdByTableId: Map<st
 export const lintWarningCreateUseNewRec: Lint = {
     code: "GAR510",
     level: "warning",
-    messageTemplate: "C: use 'newRec', not 'rec'",
+    messageTemplate: "Create: use 'newRec', not 'rec'",
 };
 
 export const lintWarningConstTrueFalse: Lint = {
@@ -291,7 +291,7 @@ function wildcardPermissionLint(rule: AtomicRule) {
     }
 }
 
-function recNewRecLint(rule: AtomicRule) {
+export function recNewRecLint(rule: AtomicRule) {
     switch (rule.permission.code) {
         case "C":
             if (rule.recs.some((r) => r.objDeps.has("rec"))) {
@@ -910,14 +910,19 @@ class TypesChecker {
         const child2 = node.children[1] as RawNode;
         const type1 = this.getType(child1);
         const type2 = this.getType(child2);
-        if (!(type1.type === "Bool" && type1.type === "Bool")) {
+        if (!(type1.type === "Bool" && type2.type === "Bool")) {
             this.rule.lintResults.add(new LintResult(lintWarningLogicError)); // TODO add parameters to message
         }
     }
 
     private listCheck(node: RawNode) {
+        if (node.children.length === 0) {
+            return;
+        }
+
         let types = node.children.map(c => this.getType(c as RawNode).type);
-        if (!(types.every(t => t === t[0]))) {
+        const firstType = types[0];
+        if (!(types.slice(1).every(t => t === firstType))) {
             this.rule.lintResults.add(new LintResult(lintSevereListElementError)); // TODO add parameters to message
         }
     }
@@ -938,12 +943,12 @@ export class RulesLinter {
 
     constructor(
         colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null,
-        aclLinters: Array<LintACLRule>, aclGroupLints: Array<LintACLRuleGroup>,
+        aclLints: Array<LintACLRule>, aclGroupLints: Array<LintACLRuleGroup>,
         atomicLints: Array<LintAtomicRule>, atomicGroupLints: Array<LintAtomicRuleGroup>
     ) {
         this.colTypeByColIdByTableId = colTypeByColIdByTableId;
         this.userAttrs = userAttrs;
-        this.aclLints = aclLinters;
+        this.aclLints = aclLints;
         this.aclGroupLints = aclGroupLints;
         this.atomicLints = atomicLints;
         this.atomicGroupLints = atomicGroupLints;

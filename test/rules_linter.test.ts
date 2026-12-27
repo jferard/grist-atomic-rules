@@ -6,7 +6,7 @@ import {
     NUMERIC_TYPE,
     RulesLinter,
     TEXT_TYPE,
-    rulesConsistencyLintGroup
+    rulesConsistencyLintGroup, recNewRecLint
 } from "../src/garules-lint";
 
 describe("RulesLinter", () => {
@@ -219,5 +219,34 @@ describe("RulesLinter", () => {
         expect(r5.sortedLintCodes).toEqual(["GAR550"]);
         expect(r6.sortedLintCodes).toEqual(["GAR522", "GAR550"]);
         expect(rAllUsers.sortedLintCodes).toBeEmpty();
+    });
+
+    it("tests recNewRecLint", () => {
+        // Assumes recNewRecLint is exported, or pass it to new RulesLinter
+        const linter = new RulesLinter(new Map(), null, [], [], [recNewRecLint], []);
+
+        const leafRec = { value: "rec.A == 1", objDeps: new Set(["rec"]), node: null };
+        const leafNewRec = { value: "newRec.A == 1", objDeps: new Set(["newRec"]), node: null };
+        const leafBoth = { value: "rec.A == newRec.A", objDeps: new Set(["rec", "newRec"]), node: null };
+
+        const rCreateWithRec = new AtomicRule([], Permission.of("C", true), new OneColResource("T1", "C1"), [leafRec], mockObject<ACLRule>());
+        const rReadWithNewRec = new AtomicRule([], Permission.of("R", true), new OneColResource("T1", "C1"), [leafNewRec], mockObject<ACLRule>());
+        const rDeleteWithNewRec = new AtomicRule([], Permission.of("D", true), new OneColResource("T1", "C1"), [leafNewRec], mockObject<ACLRule>());
+        const rUpdateOnlyNewRec = new AtomicRule([], Permission.of("U", true), new OneColResource("T1", "C1"), [leafNewRec], mockObject<ACLRule>());
+        const rUpdateValid = new AtomicRule([], Permission.of("U", true), new OneColResource("T1", "C1"), [leafBoth], mockObject<ACLRule>());
+
+        linter.lintAtomicRulesInPlace([
+            rCreateWithRec,
+            rReadWithNewRec,
+            rDeleteWithNewRec,
+            rUpdateOnlyNewRec,
+            rUpdateValid,
+        ]);
+
+        expect(rCreateWithRec.sortedLintCodes).toEqual(["GAR510"]); // Create: use 'newRec', not 'rec'
+        expect(rReadWithNewRec.sortedLintCodes).toEqual(["GAR520"]); // Read/Delete: name 'newRec' is not defined
+        expect(rDeleteWithNewRec.sortedLintCodes).toEqual(["GAR520"]); // Read/Delete: name 'newRec' is not defined
+        expect(rUpdateOnlyNewRec.sortedLintCodes).toEqual(["GAR141"]); // Update: checks 'newRec' but not 'rec'
+        expect(rUpdateValid.sortedLintCodes).toBeEmpty();
     });
 });
