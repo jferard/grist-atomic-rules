@@ -10,7 +10,7 @@ import {
     NaryNode,
     OneColResource,
     orNodeType,
-    Permission,
+    Permission, rawAttr, rawConst,
     RawNode,
     Resource
 } from "../src/garules-common";
@@ -22,22 +22,22 @@ describe("RulesAtomizer", () => {
                 value: "user.Email == rec.Email",
                 objDeps: new Set(["user", "rec"]),
                 node: RawNode.of("Eq", [
-                    RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Email"]),
-                    RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "Email"]),
+                    rawAttr("user", "Email"),
+                    rawAttr("rec", "Email"),
                 ])
             }, {
                 value: "rec.N < 10",
                 objDeps: new Set(["rec"]),
                 node: RawNode.of("Lt", [
-                    RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "N"]),
-                    RawNode.of("Const", [10]),
+                    rawAttr("rec", "N"),
+                    rawConst(10),
                 ])
             }, {
                 value: "rec.N >= 0",
                 objDeps: new Set(["rec"]),
                 node: RawNode.of("GtE", [
-                    RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "N"]),
-                    RawNode.of("Const", [0]),
+                    rawAttr("rec", "N"),
+                    rawConst(0),
                 ])
             },
         ]);
@@ -46,8 +46,8 @@ describe("RulesAtomizer", () => {
             value: "user.Team.Service == rec.Service",
             objDeps: new Set(["user", "rec"]),
             node: RawNode.of("Eq", [
-                RawNode.of("Attr", [RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Team"]), "Service"]),
-                RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "Service"]),
+                rawAttr("user", "Team", "Service"),
+                rawAttr("rec", "Service"),
             ])
         };
 
@@ -55,8 +55,8 @@ describe("RulesAtomizer", () => {
             value: "user.Team.Role == \"ok\"",
             objDeps: new Set(["user"]),
             node: RawNode.of("Eq", [
-                RawNode.of("Attr", [RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Team"]), "Role"]),
-                RawNode.of("Const", ["ok"]),
+                rawAttr("user", "Team", "Role"),
+                rawConst("ok"),
             ])
         };
 

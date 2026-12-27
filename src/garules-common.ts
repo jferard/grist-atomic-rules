@@ -530,3 +530,19 @@ export function getOrDefault<K, V>(m: Map<K, V>, key: K, create: (k: K) => V): V
 export function assertNever(value: never): never {
     throw new Error(`Unhandled discriminated union member: ${JSON.stringify(value)}`);
 }
+
+export function rawAttr(obj: string, ...cols: string[]): RawNode {
+    let node = RawNode.of("Name", [obj]);
+    for (const col of cols) {
+        node = RawNode.of("Attr", [node, col]);
+    }
+    return node;
+}
+
+export function rawConst(v: JSONPrimitive): RawNode {
+    return RawNode.of("Const", [v])
+}
+
+export function rawName(v: JSONPrimitive): RawNode {
+    return RawNode.of("Name", [v])
+}

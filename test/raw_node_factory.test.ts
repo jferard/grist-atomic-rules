@@ -1,7 +1,7 @@
 import {RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
-import {JSONType, RawNode} from "../src/garules-common";
+import {JSONType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
 
 describe("RawNode", () => {
     it("Validates child counts on unary and binary assertions (error)", () => {
@@ -43,8 +43,8 @@ describe("RawNodeFactory", () => {
         const rawNode = factory.toRawNode(["Eq", ["Name", "user"], ["Const", "Alice"]]);
 
         expect(rawNode).toEqual(RawNode.of("Eq", [
-            RawNode.of("Name", ["user"]),
-            RawNode.of("Const", ["Alice"])
+            rawName("user"),
+            rawConst("Alice")
         ]));
     });
 
@@ -62,36 +62,26 @@ describe("RawNodeFactory", () => {
             RawNode.of("And", [
                 RawNode.of("Or", [
                     RawNode.of("In", [
-                        RawNode.of("Attr", [
-                            RawNode.of("Attr", [
-                                RawNode.of("Name", ["user"]), "Team"]), "PROFIL_CODE"]),
-                        RawNode.of("List", [
-                            RawNode.of("Const", ["WSER"])])]),
+                        rawAttr("user", "Team", "PROFIL_CODE"),
+                        RawNode.of("List", [rawConst("WSER")])]),
                     RawNode.of("And", [
                         RawNode.of("Eq", [
-                            RawNode.of("Attr", [
-                                RawNode.of("Attr", [
-                                    RawNode.of("Name", ["user"]), "Team"]), "PROFIL_CODE"]),
-                            RawNode.of("Const", ["VSER"])]),
+                            rawAttr("user", "Team", "PROFIL_CODE"),
+                            rawConst("VSER")]),
                         RawNode.of("Gt", [
-                            RawNode.of("Attr", [
-                                RawNode.of("Attr", [
-                                    RawNode.of("Name", ["user"]), "Team"]), "DELEGATION"]),
-                            RawNode.of("Attr", [
-                                RawNode.of("Name", ["rec"]), "ISER_DELEGATION"])])])]),
+                            rawAttr("user", "Team", "DELEGATION"),
+                            rawAttr("rec", "ISER_DELEGATION")])
+                    ])
+                ]),
                 RawNode.of("Eq", [
-                    RawNode.of("Attr", [
-                        RawNode.of("Name", ["rec"]), "SERVICE"]),
-                    RawNode.of("Attr", [
-                        RawNode.of("Attr", [
-                            RawNode.of("Name", ["user"]), "Team"]), "SERVICE"])]),
+                    rawAttr("rec", "SERVICE"),
+                    rawAttr("user", "Team", "SERVICE")
+                ]),
                 RawNode.of("Not", [
-                    RawNode.of("Attr", [
-                        RawNode.of("Name", ["rec"]), "IDIR_SIGN_DATE"])]),
+                    rawAttr("rec", "IDIR_SIGN_DATE")]),
                 RawNode.of("Is", [
-                    RawNode.of("Attr", [
-                        RawNode.of("Name", ["newRec"]), "ISER_SIGN_DATE"]),
-                    RawNode.of("Const", [null])
+                    rawAttr("newRec", "ISER_SIGN_DATE"),
+                    rawConst(null)
                 ])
             ])
         );
@@ -102,7 +92,7 @@ describe("RawNodeFactory", () => {
         const factory = new RawNodeFactory();
         const rawNode = factory.toRawNode(parsed);
         expect(rawNode).toEqual(RawNode.of("Gt", [
-            RawNode.of("Attr", [RawNode.of("Name", ["rec"]), "actions"]),
+            rawAttr("rec", "actions"),
             RawNode.of("List", [])
         ]));
     });

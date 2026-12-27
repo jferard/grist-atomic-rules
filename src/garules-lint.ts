@@ -11,6 +11,7 @@ import {
     RawNode
 } from "./garules-common";
 import {Extractor} from "./grist-atomic-rules";
+import {ListNode} from "odf-kit/reader";
 
 function createLintResult(lint: Lint, vars?: object): LintResult {
     return new LintResult(lint, vars);
@@ -29,14 +30,13 @@ export type ColType =
     | { type: "DateTime", timeZone: string }
     | { type: "Ref", tableId: string }
     | { type: "RefList", tableId: string }
-    | { type: "List" }
+    | { type: "List", eltType: string }
     | { type: "Null" } // in case of null value
 
 export const TEXT_TYPE: ColType = {type: "Text"};
 export const NUMERIC_TYPE: ColType = {type: "Numeric"};
 export const ANY_TYPE: ColType = {type: "Any"};
 export const BOOL_TYPE: ColType = {type: "Bool"};
-export const LIST_TYPE: ColType = {type: "List"};
 export const NULL_TYPE: ColType = {type: "Null"};
 
 type LintACLRule = (rule: ACLRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) => void;
@@ -150,6 +150,19 @@ export const lintSevereListElementError: Lint = {
     level: "severe",
     messageTemplate: `List elements of different types`,
 };
+
+export const lintSevereInStrIncompatibleTypes: Lint = {
+    code: "GAR236",
+    level: "severe",
+    messageTemplate: `Can't check "in" for strings if the value is not a string`,
+};
+
+export const lintSevereInChoiceIncompatibleTypes: Lint = {
+    code: "GAR236",
+    level: "severe",
+    messageTemplate: `Can't check "in" for choice if the value is not a string`,
+};
+
 
 export const lintWarningIncompatibleRefs: Lint = {
     code: "GAR530",
@@ -675,8 +688,7 @@ class TypesChecker {
                 return BOOL_TYPE;
                 break;
             case "List":
-                this.listCheck(rawNode);
-                return LIST_TYPE;
+                return this.getListType(rawNode);
             default:
                 assertNever(rawNode.nodeType.code);
         }
@@ -693,6 +705,10 @@ class TypesChecker {
     private eqCheck(node: RawNode) {
         const child1 = node.children[0] as RawNode;
         const child2 = node.children[1] as RawNode;
+        this.eqCheckAux(child1, child2);
+    }
+
+    private eqCheckAux(child1: RawNode, child2: RawNode) {
         const type1 = this.getType(child1);
         const type2 = this.getType(child2);
 
@@ -790,12 +806,7 @@ class TypesChecker {
         }
     }
 
-    private isNumeric(type1: { type: "Text" } | { type: "Numeric" } | { type: "Choice"; values: any[] } | {
-        type: "Date"
-    } | { type: "Int" } | { type: "Any" } | { type: "Bool" } | { type: "DateTime"; timeZone: string } | {
-        type: "Ref";
-        tableId: string
-    } | { type: "RefList"; tableId: string } | { type: "List" } | { type: "Null" }) {
+    private isNumeric(type1: ColType) {
         return type1.type === "Numeric" || type1.type === "Int";
     }
 
@@ -902,7 +913,40 @@ class TypesChecker {
     }
 
     private inCheck(node: RawNode) {
-        // TODO : value in list / ref in ref list / str in str / value in choice
+        const value = node.children[0] as RawNode;
+        const valueType = this.getType(value);
+        const container = node.children[1] as RawNode;
+        const containerType = this.getType(container);
+        switch (containerType.type) {
+            case "List":
+                this.eqCheckAux(value, container.children[0] as RawNode);
+                break;
+            case "RefList":
+                if (valueType.type === "Ref") {
+                    if (valueType.tableId !== containerType.tableId) {
+                        this.rule.lintResults.add(new LintResult(lintSevereEqIncompatibleTypes, {
+                            tableId1: valueType.tableId,
+                            tableId2: containerType.tableId
+                        }));
+                    }
+                } else {
+                    this.rule.lintResults.add(new LintResult(lintSevereEqIncompatibleTypes));
+                }
+                break;
+            case "Text":
+                //
+                if (valueType.type !== "Text") {
+                    this.rule.lintResults.add(new LintResult(lintSevereInStrIncompatibleTypes))
+                }
+                break;
+            case "Choice":
+                //
+                if (valueType.type !== "Text") {
+                    this.rule.lintResults.add(new LintResult(lintSevereInChoiceIncompatibleTypes))
+                }
+                break;
+            default:
+        }
     }
 
     private andCheck(node: RawNode) {
@@ -915,20 +959,23 @@ class TypesChecker {
         }
     }
 
-    private listCheck(node: RawNode) {
+    private getListType(node: RawNode): ColType {
         if (node.children.length === 0) {
-            return;
+            return {type: "List", eltType:"Any"};
         }
 
         let types = node.children.map(c => this.getType(c as RawNode).type);
         const firstType = types[0];
-        if (!(types.slice(1).every(t => t === firstType))) {
+        if (types.slice(1).some(t => t !== firstType)) {
             this.rule.lintResults.add(new LintResult(lintSevereListElementError)); // TODO add parameters to message
+            return {type: "List", eltType:"Any"};
+        } else {
+            return {type: "List", eltType:firstType};
         }
     }
 }
 
-function typesLint(rule: AtomicRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) {
+export function typesLint(rule: AtomicRule, colTypeByColIdByTableId: Map<string, Map<string, ColType>>, userAttrs: UserAttrs | null) {
     const typesChecker = TypesChecker.create(rule, colTypeByColIdByTableId, userAttrs);
     typesChecker.lint();
 }

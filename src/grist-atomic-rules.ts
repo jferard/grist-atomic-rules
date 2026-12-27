@@ -53,7 +53,7 @@ import {
     notNodeType,
     OneColResource,
     orNodeType,
-    Permission,
+    Permission, rawAttr, rawName,
     RawNode,
     RawNodeOrPrimitive,
     Resource
@@ -105,32 +105,32 @@ const DEFAULT_ACL_RULES: ACLRule[] = [
         value: "user.Access == OWNER",
         objDeps: new Set(["user"]),
         node: RawNode.of("Eq", [
-            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
-            RawNode.of("Name", ["OWNER"])
+            rawAttr("user", "Access"),
+            rawName("OWNER")
         ])
     }, parseACLPermissionsText("+CRUD"), "fixed default rules (OWNER)", DEFAULT_POS, "user.Access == OWNER"),
     new ACLRule(new Resource("*", ["*"]), {
         value: "user.Access == EDITOR",
         objDeps: new Set(["user"]),
         node: RawNode.of("Eq", [
-            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
-            RawNode.of("Name", ["EDITOR"])
+            rawAttr("user", "Access"),
+            rawName("EDITOR")
         ])
     }, parseACLPermissionsText("+CRUD"), "fixed default rules (EDITOR)", DEFAULT_POS, "user.Access == EDITOR"),
     new ACLRule(new Resource("*", ["*"]), {
         value: "user.Access == VIEWER",
         objDeps: new Set(["user"]),
         node: RawNode.of("Eq", [
-            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
-            RawNode.of("Name", ["EDITOR"])
+            rawAttr("user", "Access"),
+            rawName("EDITOR")
         ])
     }, parseACLPermissionsText("+R-CUD"), "fixed default rules (VIEWER)", DEFAULT_POS, "user.Access == VIEWER"),
     new ACLRule(new Resource("*", ["*"]), {
         value: "*",
         objDeps: new Set(),
         node: RawNode.of("Eq", [
-            RawNode.of("Attr", [RawNode.of("Name", ["user"]), "Access"]),
-            RawNode.of("Name", ["EDITOR"])
+            rawAttr("user", "Access"),
+            rawName("EDITOR")
         ])
     }, parseACLPermissionsText("-CRUD"), "fixed default rules (all)", DEFAULT_POS, ""),
 ];

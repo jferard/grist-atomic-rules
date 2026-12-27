@@ -1,22 +1,14 @@
 import {Extractor, LeafTranslator, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
-import {andNodeType, JSONPrimitive, NaryNode, orNodeType, RawNode} from "../src/garules-common";
+import {andNodeType, NaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 
 describe("LeafTranslator", () => {
     const translator = new LeafTranslator();
 
-    function rawConst(v: JSONPrimitive): RawNode {
-        return RawNode.of("Const", [v])
-    }
-
-    function rawName(v: JSONPrimitive): RawNode {
-        return RawNode.of("Name", [v])
-    }
-
     it("Checks user.Access == OWNER", () => {
         const node = RawNode.of("Eq", [
-            RawNode.of("Attr", [rawName("user"), "Access"]), rawName("OWNER")]);
+            rawAttr("user", "Access"), rawName("OWNER")]);
         expect(translator.replaceLeaves(node)).toEqual({
             value: "user.Access == OWNER",
             objDeps: new Set(["user"]),
@@ -26,7 +18,7 @@ describe("LeafTranslator", () => {
 
     it("Translates reserved names, attributes, strings consts and binary operations", () => {
         const node = RawNode.of("Eq", [
-            RawNode.of("Attr", [rawName("user"), "Role"]),
+            rawAttr("user", "Role"),
             rawConst("Admin")
         ]);
 
@@ -39,7 +31,7 @@ describe("LeafTranslator", () => {
 
     it("Translates reserved names, attributes, number consts and binary operations", () => {
         const node = RawNode.of("Eq", [
-            RawNode.of("Attr", [rawName("user"), "Role"]),
+            rawAttr("user", "Role"),
             rawConst(1)
         ]);
 
@@ -53,7 +45,7 @@ describe("LeafTranslator", () => {
 
     it("Translates reserved names, attributes, boolean consts and binary operations", () => {
         const node = RawNode.of("Gt", [
-            RawNode.of("Attr", [rawName("user"), "Age"]),
+            rawAttr("user", "Age"),
             rawConst(12)
         ]);
 
@@ -66,7 +58,7 @@ describe("LeafTranslator", () => {
 
     it("Translates reserved names, attributes, null consts and binary operations", () => {
         const node = RawNode.of("Is", [
-            RawNode.of("Attr", [rawName("user"), "Role"]),
+            rawAttr("user", "Role"),
             rawConst(null)
         ]);
 
@@ -89,8 +81,7 @@ describe("LeafTranslator", () => {
     });
 
     it("Translates attr without parentheses", () => {
-        const aNode = rawName("a");
-        const node = RawNode.of("Not", [RawNode.of("Attr", [aNode, "b"])]);
+        const node = RawNode.of("Not", [rawAttr("a", "b")]);
 
         expect(translator.replaceLeaves(node)).toEqual({
             value: "not a.b",
@@ -222,8 +213,8 @@ describe("LeafTranslator", () => {
     it("Reduces a one element List (NotIn)", () => {
         const xNode = rawName("x");
         const nonListIn = RawNode.of("NotIn", [
-            xNode,
-            RawNode.of("Attr", [rawName("user"), "roles"])
+            rawName("x"),
+            rawAttr("user", "roles")
         ]);
         expect(translator.replaceLeaves(nonListIn)).toEqual({ value: "x not in user.roles", objDeps: new Set(["user"]),
             node: nonListIn});
@@ -301,8 +292,8 @@ describe("LeafTranslator", () => {
         // 10 + ["a", 2]
         const rawNode = factory.toRawNode(["Add", ["Const", 10], ["List", ["Const", "a"], ["Const", 2]]]);
         expect(rawNode).toEqual(RawNode.of("Add", [
-            RawNode.of("Const", [10]),
-            RawNode.of("List", [RawNode.of("Const", ["a"]), RawNode.of("Const", [2])])
+            rawConst(10),
+            RawNode.of("List", [rawConst("a"), rawConst(2)])
         ]));
         expect(translator.replaceLeaves(rawNode)).toEqual({
             node: rawNode,
