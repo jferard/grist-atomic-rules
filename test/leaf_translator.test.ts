@@ -1,6 +1,6 @@
 import {Extractor, LeafTranslator, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
-import {andNodeType, NaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
+import {andNodeType, Leaf, NaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 
 describe("LeafTranslator", () => {
@@ -112,17 +112,6 @@ describe("LeafTranslator", () => {
         });
     });
 
-
-    it("Simplifies double negation", () => {
-        // not(not(a)) -> a
-        const aNode = rawName("a");
-        const doubleNot = RawNode.of("Not", [RawNode.of("Not", [aNode])]);
-        expect(translator.replaceLeaves(doubleNot)).toEqual({
-            value: "a",
-            objDeps: new Set(),
-            node: aNode
-        });
-    });
 
     it("Applies De Morgan's laws (and)", () => {
         // not(a and b) -> not a or not b
@@ -300,5 +289,153 @@ describe("LeafTranslator", () => {
             objDeps: new Set(),
             value: "10 + [\"a\", 2]"
         });
-    })
+    });
+
+    it("covers LeafTranslator operator precedence", () => {
+        const translator = new LeafTranslator();
+
+        const eqWithAdd = RawNode.of("Add", [
+            RawNode.of("Eq", [rawConst(1), rawConst(2)]),
+            RawNode.of("NotEq", [rawConst(4), rawConst(1)]),
+        ]);
+        expect((translator.replaceLeaves(eqWithAdd) as Leaf).value).toEqual("(1 == 2) + (4 != 1)");
+    });
+
+    it("covers LeafTranslator operator precedence", () => {
+        const notPrimitive = RawNode.of("Not", [true]);
+        expect((translator.replaceLeaves(notPrimitive) as Leaf).value).toEqual("not true");
+
+    });
+
+    it("covers attr of something weird", () => {
+        const eqNode = RawNode.of("Eq", [rawConst(1), rawConst(1)]);
+        const attrOfEq = RawNode.of("Attr", [eqNode, "field"]);
+        expect((translator.replaceLeaves(attrOfEq) as Leaf).value).toInclude("err");
+    });
+
+    it("translates Not(NotEq) into Eq (==)", () => {
+        const translator = new LeafTranslator();
+        const node = RawNode.of("Not", [
+            RawNode.of("NotEq", [rawAttr("rec", "A"), rawConst(1)]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual("rec.A == 1");
+        expect(result.objDeps).toEqual(new Set(["rec"]));
+    });
+});
+
+describe("LeafTranslator: Not + In / NotIn", () => {
+    const translator = new LeafTranslator();
+
+    it("translates Not(In) with a single-element list into NotEq (!=)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("In", [rawAttr("rec", "Status"), RawNode.of("List", [rawConst("Draft")])]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual('rec.Status != "Draft"');
+        expect(result.objDeps).toEqual(new Set(["rec"]));
+    });
+
+    it("translates Not(In) with a multi-element list into And of NotEq (!=)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("In", [rawAttr("rec", "Status"), RawNode.of("List", [rawConst("Draft"), rawConst("Archived")])]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as NaryNode;
+        expect(result.nodeType).toEqual(andNodeType);
+        expect(result.children.map(c => (c as Leaf).value)).toEqual([
+            'rec.Status != "Draft"',
+            'rec.Status != "Archived"',
+        ]);
+    });
+
+    it("translates Not(In) with a non-list container into 'not in'", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("In", [rawAttr("user", "Email"), rawAttr("rec", "AllowedEmails")]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual("user.Email not in rec.AllowedEmails");
+        expect(result.objDeps).toEqual(new Set(["user", "rec"]));
+    });
+
+    it("translates Not(NotIn) with a single-element list into Eq (==)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("NotIn", [rawAttr("rec", "Status"), RawNode.of("List", [rawConst("Active")])]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual('rec.Status == "Active"');
+        expect(result.objDeps).toEqual(new Set(["rec"]));
+    });
+
+    it("translates Not(NotIn) with a multi-element list into Or of Eq (==)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("NotIn", [rawAttr("rec", "Status"), RawNode.of("List", [rawConst("Active"), rawConst("Pending")])]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as NaryNode;
+        expect(result.nodeType).toEqual(orNodeType);
+        expect(result.children.map(c => (c as Leaf).value)).toEqual([
+            'rec.Status == "Active"',
+            'rec.Status == "Pending"',
+        ]);
+    });
+
+    it("translates Not(NotIn) with a non-list container into 'in'", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("NotIn", [rawAttr("user", "Email"), rawAttr("rec", "AllowedEmails")]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual("user.Email in rec.AllowedEmails");
+        expect(result.objDeps).toEqual(new Set(["user", "rec"]));
+    });
+});
+
+describe("LeafTranslator: Not comparison inversions", () => {
+    const translator = new LeafTranslator();
+
+    it("translates Not(LtE) into Gt (>)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("LtE", [rawAttr("rec", "A"), rawConst(1)]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual("rec.A > 1");
+        expect(result.objDeps).toEqual(new Set(["rec"]));
+    });
+
+    it("translates Not(GtE) into Lt (<)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("GtE", [rawAttr("rec", "A"), rawConst(1)]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual("rec.A < 1");
+        expect(result.objDeps).toEqual(new Set(["rec"]));
+    });
+
+    it("translates Not(Gt) into LtE (<=)", () => {
+        const node = RawNode.of("Not", [
+            RawNode.of("Gt", [rawAttr("rec", "A"), rawConst(1)]),
+        ]);
+
+        const result = translator.replaceLeaves(node) as Leaf;
+        expect(result.value).toEqual("rec.A <= 1");
+        expect(result.objDeps).toEqual(new Set(["rec"]));
+    });
+
+    it("Simplifies double negation", () => {
+        // not(not(a)) -> a
+        const aNode = rawName("a");
+        const doubleNot = RawNode.of("Not", [RawNode.of("Not", [aNode])]);
+        expect(translator.replaceLeaves(doubleNot)).toEqual({
+            value: "a",
+            objDeps: new Set(),
+            node: aNode
+        });
+    });
 });

@@ -356,10 +356,10 @@ class CRUDState {
         this[p.code] = { cause: rule, value: p.value};
     }
 
-    unset(rule: AtomicRule) {
-        const p = rule.permission;
-        this[p.code] = null;
-    }
+    // unset(rule: AtomicRule) {
+    //     const p = rule.permission;
+    //     this[p.code] = null;
+    // }
 
     isnull(): boolean {
         return this.R === null && this.C === null && this.U === null && this.D === null && this.S === null;
@@ -434,9 +434,9 @@ class UnnecessaryRuleLinter {
         }
     }
 
-    get tablesIds(): string[] {
-        return [...this.crudStateByRecByUsersByColIdByTableId.keys()];
-    }
+    // get tablesIds(): string[] {
+    //     return [...this.crudStateByRecByUsersByColIdByTableId.keys()];
+    // }
 
     nonWildcardTableStates(rule: AtomicRule) {
         const states: CRUDState[] = [];

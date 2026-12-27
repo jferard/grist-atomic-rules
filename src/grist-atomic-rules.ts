@@ -817,7 +817,7 @@ export class RulesFactory {
                     case "Ref":
                         return {type: "Ref", tableId: arr[1]};
                     case "RefList":
-                        return {type: "Ref", tableId: arr[1]};
+                        return {type: "RefList", tableId: arr[1]};
                     case "DateTime":
                         return {type: "DateTime", timeZone: arr[1]};
                 }

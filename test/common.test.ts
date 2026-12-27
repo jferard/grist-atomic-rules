@@ -1,13 +1,15 @@
 import {
+    ACLRule,
+    asFinal, assertNever, AtomicRule,
     BinaryNode,
-    eqNodeType,
+    eqNodeType, FinalNode, getOrDefault, LintResult,
     listNodeType,
     NaryNode,
-    notNodeType,
-    Permission,
+    notNodeType, OneColResource, orNodeType,
+    Permission, rawConst,
     UnaryNode
 } from "../src/garules-common";
-import {expect} from "earl";
+import {expect, mockObject} from "earl";
 
 describe("Nodes", () => {
     it("Instantiates UnaryNode", () => {
@@ -29,6 +31,15 @@ describe("Nodes", () => {
         const binary = new NaryNode(listNodeType, [leaf, leaf]);
 
         expect(binary.nodeType).toEqual(listNodeType);
+    });
+
+    it("covers asFinal with FinalNode and invalid NaryNode", () => {
+        const leaf = {value: "1", objDeps: new Set<string>(), node: rawConst(1)};
+        const finalNode = new FinalNode([leaf]);
+        expect(asFinal(finalNode)).toEqual(finalNode);
+
+        const orNode = new NaryNode(orNodeType, [leaf]);
+        expect(() => asFinal(orNode)).toThrow("Shoud be final or leaf");
     });
 });
 
@@ -65,5 +76,48 @@ describe("Permission", () => {
         let summary = Permission.summary(new Set([pUpdateFalse, pDeleteFalse, pCreateFalse]));
         expect(summary).toEqual("-C__-U-D__");
     });
+});
 
+describe("Rule", () => {
+    it("covers AtomicRule.hasSameUsers and hasSameRecs", () => {
+        const leaf1 = {value: "rec.A == 1", objDeps: new Set(["rec"]), node: rawConst(1)};
+        const leaf2 = {value: "rec.A == 2", objDeps: new Set(["rec"]), node: rawConst(2)};
+        const user1 = {value: "user.Email == 'a'", objDeps: new Set(["user"]), node: rawConst("a")};
+
+        const r1 = new AtomicRule([user1], Permission.of("R", true), new OneColResource("T", "C"), [leaf1], mockObject<ACLRule>());
+        const r2 = new AtomicRule([user1], Permission.of("R", true), new OneColResource("T", "C"), [leaf1], mockObject<ACLRule>());
+        const r3 = new AtomicRule([], Permission.of("R", true), new OneColResource("T", "C"), [leaf2], mockObject<ACLRule>());
+
+        expect(r1.hasSameUsers(r2)).toEqual(true);
+        expect(r1.hasSameUsers(r3)).toEqual(false);
+        expect(r1.hasSameRecs(r2)).toEqual(true);
+        expect(r1.hasSameRecs(r3)).toEqual(false);
+    });
+
+    it("covers LintResult.message and LintResult.cmpResults", () => {
+        const lint = {code: "GAR001", level: "info" as const, messageTemplate: "Hello {{name}}"};
+        const res1 = new LintResult(lint, {name: "Alice"});
+        const res2 = new LintResult(lint, {role: "Admin"});
+        const res3 = new LintResult(lint);
+
+        expect(res1.message).toEqual("Hello Alice");
+        expect(res3.message).toEqual("Hello {{name}}");
+        expect(LintResult.cmpResults(res1, res2)).toBeLessThan(0);
+        expect(LintResult.cmpResults(res3, res3)).toEqual(0);
+    });
+});
+
+describe("Misc", () => {
+    it("covers assertNever", () => {
+        expect(() => assertNever("unexpected" as never)).toThrow("Unhandled discriminated union member");
+    });
+
+    it("covers getOrDefault", () => {
+        const map = new Map<string, number[]>();
+        const first = getOrDefault(map, "key", () => [1]);
+        const second = getOrDefault(map, "key", () => [2]);
+
+        expect(first).toEqual([1]);
+        expect(second).toEqual([1]);
+    });
 });

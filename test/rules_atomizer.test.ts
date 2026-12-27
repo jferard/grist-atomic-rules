@@ -1,6 +1,6 @@
 /// <reference path="../src/grist.d.ts" />
 import {expect} from 'earl';
-import {RulesAtomizer} from "../src/grist-atomic-rules";
+import {NodeHelper, RulesAtomizer} from "../src/grist-atomic-rules";
 import {
     ACLRule,
     andNodeType,
@@ -83,4 +83,12 @@ describe("RulesAtomizer", () => {
             new AtomicRule([leaf2], Permission.of("D", false), new OneColResource("table", "col2"), [], rule),
         ])
     });
-});
+
+    it("covers NodeHelper with user leaf and empty leaf (lines 526-530)", () => {
+        const helper = new NodeHelper();
+        const userLeaf: Leaf = { value: "user.Email == 'a'", objDeps: new Set(["user"]), node: rawConst("a") };
+        const emptyLeaf: Leaf = { value: "", objDeps: new Set(), node: rawConst("") };
+
+        expect(helper.findUsersAndRecs(userLeaf)).toEqual({ users: [userLeaf], recs: [] });
+        expect(helper.findUsersAndRecs(emptyLeaf)).toEqual({ users: [], recs: [] });
+    });});
