@@ -250,28 +250,6 @@ export type RawNodeOrPrimitive = AnyRawNode | JSONPrimitive;
 
 
 /** GAR Node */
-export class UnaryNode {
-    nodeType: UnaryNodeType;
-    child: NodeOrAtomicCondition;
-
-    constructor(nodeType: UnaryNodeType, child: NodeOrAtomicCondition) {
-        this.nodeType = nodeType;
-        this.child = child;
-    }
-}
-
-export class BinaryNode {
-    nodeType: BinaryNodeType;
-    child1: NodeOrAtomicCondition;
-    child2: NodeOrAtomicCondition;
-
-    constructor(nodeType: BinaryNodeType, child1: NodeOrAtomicCondition, child2: NodeOrAtomicCondition) {
-        this.nodeType = nodeType;
-        this.child1 = child1;
-        this.child2 = child2;
-    }
-}
-
 export class NaryNode {
     nodeType: NaryNodeType;
     children: Array<NaryNodeOrAtomicCondition>;
@@ -282,8 +260,6 @@ export class NaryNode {
     }
 }
 
-type Node = UnaryNode | BinaryNode | NaryNode;
-
 /** Everything that is not a And/Or/Not node */
 export interface AtomicCondition {
     value: string;
@@ -291,10 +267,9 @@ export interface AtomicCondition {
     node: RawNodeOrPrimitive; // the underlying node
 }
 
-type NodeOrAtomicCondition = Node | AtomicCondition;
 export type NaryNodeOrAtomicCondition = NaryNode | AtomicCondition;
 
-export function isAtomicCondition(node: NodeOrAtomicCondition | FinalNodeOrAtomicCondition): node is AtomicCondition {
+export function isAtomicCondition(node: NaryNodeOrAtomicCondition | FinalNodeOrAtomicCondition): node is AtomicCondition {
     return "value" in node;
 } // https://github.com/gristlabs/grist-core/blob/main/sandbox/grist/predicate_formula.py#L18
 

@@ -1,31 +1,21 @@
 import {
     ACLRule,
-    asFinal, assertNever, AtomicRule,
-    BinaryNode,
-    eqNodeType, FinalNode, getOrDefault, LintResult,
+    asFinal,
+    assertNever,
+    AtomicRule,
+    FinalNode,
+    getOrDefault,
+    LintResult,
     listNodeType,
     NaryNode,
-    notNodeType, OneColResource, orNodeType,
-    Permission, rawConst,
-    UnaryNode
+    OneColResource,
+    orNodeType,
+    Permission,
+    rawConst
 } from "../src/garules-common";
 import {expect, mockObject} from "earl";
 
 describe("Nodes", () => {
-    it("Instantiates UnaryNode", () => {
-        const condition = {value: "1", objDeps: new Set<string>(), node: 1};
-        const unary = new UnaryNode(notNodeType, condition);
-
-        expect(unary.nodeType).toEqual(notNodeType);
-    });
-
-    it("Instantiates BinaryNode", () => {
-        const condition = {value: "1", objDeps: new Set<string>(), node: 1};
-        const binary = new BinaryNode(eqNodeType, condition, condition);
-
-        expect(binary.nodeType).toEqual(eqNodeType);
-    });
-
     it("Instantiates NaryNode", () => {
         const condition = {value: "1", objDeps: new Set<string>(), node: 1};
         const binary = new NaryNode(listNodeType, [condition, condition]);
