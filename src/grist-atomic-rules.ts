@@ -28,25 +28,25 @@ import {
     CrudLitteral,
     eqNodeType,
     FinalNode,
-    FinalNodeOrLeaf,
+    FinalNodeOrAtomicCondition,
     FORBIDDEN, getOrDefault,
     gtENodeType,
     gtNodeType,
     inNodeType,
     isCrudLitteral,
     isJSONPrimitive,
-    isLeaf,
+    isAtomicCondition,
     isNodeTypeCode,
     JSONPrimitive,
     JSONType,
-    Leaf,
-    leavesToExpression,
+    AtomicCondition,
+    atomicConditionsToExpression,
     listNodeType,
     ltENodeType,
     ltNodeType,
     nameNodeType,
     NaryNode,
-    NaryNodeOrLeaf,
+    NaryNodeOrAtomicCondition,
     NaryNodeType,
     notEqNodeType,
     notInNodeType,
@@ -56,7 +56,7 @@ import {
     Permission, rawAttr, rawName,
     RawNode,
     RawNodeOrPrimitive,
-    Resource
+    Resource, UnaryNode, UnaryNodeType, RawBinaryNode, RawUnaryNode, NODE_TYPE_BY_CODE
 } from "./garules-common";
 import {ColType, createRulesLinter, UserAttrs} from "./garules-lint";
 
@@ -104,7 +104,7 @@ const DEFAULT_ACL_RULES: ACLRule[] = [
     new ACLRule(new Resource("*", ["*"]), {
         value: "user.Access == OWNER",
         objDeps: new Set(["user"]),
-        node: RawNode.of("Eq", [
+        node: RawNode.binary(eqNodeType, [
             rawAttr("user", "Access"),
             rawName("OWNER")
         ])
@@ -112,7 +112,7 @@ const DEFAULT_ACL_RULES: ACLRule[] = [
     new ACLRule(new Resource("*", ["*"]), {
         value: "user.Access == EDITOR",
         objDeps: new Set(["user"]),
-        node: RawNode.of("Eq", [
+        node: RawNode.binary(eqNodeType, [
             rawAttr("user", "Access"),
             rawName("EDITOR")
         ])
@@ -120,7 +120,7 @@ const DEFAULT_ACL_RULES: ACLRule[] = [
     new ACLRule(new Resource("*", ["*"]), {
         value: "user.Access == VIEWER",
         objDeps: new Set(["user"]),
-        node: RawNode.of("Eq", [
+        node: RawNode.binary(eqNodeType, [
             rawAttr("user", "Access"),
             rawName("EDITOR")
         ])
@@ -128,7 +128,7 @@ const DEFAULT_ACL_RULES: ACLRule[] = [
     new ACLRule(new Resource("*", ["*"]), {
         value: "*",
         objDeps: new Set(),
-        node: RawNode.of("Eq", [
+        node: RawNode.binary(eqNodeType, [
             rawAttr("user", "Access"),
             rawName("EDITOR")
         ])
@@ -167,12 +167,12 @@ export class RawNodeFactory {
         }
 
         if (Array.isArray(jsonValue)) {
-            const [nodeType, ...args] = jsonValue;
-            if (!isNodeTypeCode(nodeType)) {
-                throw new Error(`Invalid node type: ${nodeType}`);
+            const [nodeTypeCode, ...args] = jsonValue;
+            if (!isNodeTypeCode(nodeTypeCode)) {
+                throw new Error(`Invalid node type: ${nodeTypeCode}`);
             }
-            return RawNode.of(
-                nodeType,
+            return RawNode.ofType(
+                NODE_TYPE_BY_CODE[nodeTypeCode],
                 args.map(arg => this.toRawNode(arg as JSONType))
             );
         }
@@ -185,14 +185,14 @@ export class NodeCleaner {
     /**
      * Cleans a node. Applies "expand" then "reduce".
      */
-    cleanNode(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
+    cleanNode(node: NaryNodeOrAtomicCondition): NaryNodeOrAtomicCondition {
         const expanded = this.expand(node);
         return this.reduce(expanded);
     }
 
     /** Expands Or / And */
-    expand(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
-        if (isLeaf(node)) {
+    expand(node: NaryNodeOrAtomicCondition): NaryNodeOrAtomicCondition {
+        if (isAtomicCondition(node)) {
             return node;
         }
 
@@ -206,7 +206,7 @@ export class NodeCleaner {
             const expandedChildren = node.children.map(c => this.expand(c));
             let tracks: NaryNode[] = [new NaryNode(andNodeType, [])];
             for (const child of expandedChildren) {
-                if (isLeaf(child)) {
+                if (isAtomicCondition(child)) {
                     tracks.forEach(t => (t.children).push(child));
                 } else if (child.nodeType === orNodeType) {
                     // multiplication of paths
@@ -235,8 +235,8 @@ export class NodeCleaner {
     }
 
     /** Reduces same types */
-    reduce(node: NaryNodeOrLeaf): NaryNodeOrLeaf {
-        if (isLeaf(node)) {
+    reduce(node: NaryNodeOrAtomicCondition): NaryNodeOrAtomicCondition {
+        if (isAtomicCondition(node)) {
             return node;
         }
 
@@ -244,9 +244,9 @@ export class NodeCleaner {
 
         if (nodeType === orNodeType) {
             const reducedChildren = node.children.map(c => this.reduce(c));
-            const newChildren: Array<NaryNodeOrLeaf> = [];
+            const newChildren: Array<NaryNodeOrAtomicCondition> = [];
             for (const child of reducedChildren) {
-                if (isLeaf(child)) {
+                if (isAtomicCondition(child)) {
                     newChildren.push(child);
                 } else if (child.nodeType === orNodeType) {
                     newChildren.push(...child.children);
@@ -259,9 +259,9 @@ export class NodeCleaner {
 
         if (nodeType === andNodeType) {
             const reducedChildren = node.children.map(c => this.reduce(c));
-            const newChildren: Array<NaryNodeOrLeaf> = [];
+            const newChildren: Array<NaryNodeOrAtomicCondition> = [];
             for (const child of reducedChildren) {
-                if (isLeaf(child)) {
+                if (isAtomicCondition(child)) {
                     newChildren.push(child);
                 } else if (child.nodeType === andNodeType) {
                     newChildren.push(...child.children);
@@ -278,16 +278,16 @@ export class NodeCleaner {
 
 export class RawACLRuleProcessor {
     private resourceById: Map<number, Resource>;
-    private translator: LeafTranslator;
+    private translator: NodeTranslator;
     private factory: RawNodeFactory;
     private cleaner: NodeCleaner;
 
     static create(resourceById: Map<number, Resource>): RawACLRuleProcessor {
         return new RawACLRuleProcessor(
-            resourceById, new LeafTranslator(), new RawNodeFactory(), new NodeCleaner());
+            resourceById, new NodeTranslator(), new RawNodeFactory(), new NodeCleaner());
     }
 
-    private constructor(resourceById: Map<number, Resource>, translator: LeafTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
+    private constructor(resourceById: Map<number, Resource>, translator: NodeTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
         this.resourceById = resourceById;
         this.translator = translator;
         this.factory = factory;
@@ -326,9 +326,9 @@ export class RawACLRuleProcessor {
         return new ACLRule(resource, finalNode, permissions, rawRule.memo, rawRule.rulePos, rawRule.aclFormula);
     }
 
-    #extractNode(rawRule: RawACLRule): NaryNodeOrLeaf {
+    #extractNode(rawRule: RawACLRule): NaryNodeOrAtomicCondition {
         const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
-        const node = this.translator.replaceLeaves(rawNode);
+        const node = this.translator.replaceAtomicConditions(rawNode);
         return this.cleaner.cleanNode(node);
     }
 }
@@ -353,12 +353,12 @@ export class RulesAtomizer {
         }
     }
 
-    #secureToAtomic(aclRule: ACLRule, node: NaryNodeOrLeaf): AtomicRule[] {
+    #secureToAtomic(aclRule: ACLRule, node: NaryNodeOrAtomicCondition): AtomicRule[] {
         const finalNode = asFinal(node);
         return this.#toAtomic(aclRule, finalNode);
     }
 
-    #toAtomic(aclRule: ACLRule, node: FinalNodeOrLeaf): AtomicRule[] {
+    #toAtomic(aclRule: ACLRule, node: FinalNodeOrAtomicCondition): AtomicRule[] {
         const helper = new NodeHelper();
         let {users, recs} = helper.findUsersAndRecs(node);
 
@@ -466,43 +466,49 @@ export class Extractor {
     }
 }
 
-export class LeafTranslator {
-    replaceLeaves(node: RawNodeOrPrimitive): NaryNodeOrLeaf {
+export class NodeTranslator {
+    replaceAtomicConditions(node: RawNodeOrPrimitive): NaryNodeOrAtomicCondition {
         if (isJSONPrimitive(node)) {
             // JSON primitive (null, bool, number, string)
-            return this.primitiveToLeaf(node);
+            return this.primitiveToAtomicCondition(node);
         }
 
         const nodeType = node.nodeType;
-        switch (nodeType) {
+        switch (node.nodeType) {
             case orNodeType:
             case andNodeType:
                 return new NaryNode(
                     nodeType as NaryNodeType,
-                    node.children.map(c => this.replaceLeaves(c))
+                    node.children.map(c => this.replaceAtomicConditions(c))
                 );
 
             case notNodeType:
+                RawNode.assertUnary(node);
                 return this.#translateNot(node);
 
             case inNodeType:
-                return this.#expandInNotIn(node, orNodeType as NaryNodeType, eqNodeType);
+                RawNode.assertBinary(node);
+                return this.#expandInNotIn(node, orNodeType, eqNodeType);
 
             case notInNodeType:
+                RawNode.assertBinary(node);
                 return this.#expandInNotIn(node, andNodeType, notEqNodeType);
 
             default:
-                if (nodeType.arity == "2" && nodeType.operator !== null) {
+                if (RawNode.isValue(node)) {
+                    return this.valueToAtomicCondition(node);
+                } else if (RawNode.isBinary(node)) {
                     return this.translateBinaryOp(node);
-                } else if (nodeType.arity == "1" && nodeType.operator !== null) {
+                } else if (RawNode.isUnary(node)) {
                     return this.translateUnaryOp(node); // should not happen since Not is the only unary operator
                 } else { // default case
-                    return this.primitiveToLeaf(node);
+                    return this.valueToAtomicCondition(node);
                 }
         }
     }
 
-    #translateNot(node: RawNode): NaryNodeOrLeaf {
+    #translateNot(node: RawUnaryNode): NaryNodeOrAtomicCondition {
+        // De Morgan Law, not <...
         const child = node.children[0];
         if (isJSONPrimitive(child)) {
             return this.translateUnaryOp(node);
@@ -511,46 +517,45 @@ export class LeafTranslator {
         switch (child.nodeType) {
             case notNodeType:
                 // double not
-                return this.replaceLeaves(child.children[0]);
+                return this.replaceAtomicConditions(child.children[0]);
             case andNodeType:
                 // De Morgan law : not (a and b) = not a or not b
-                return this.replaceLeaves(
-                    RawNode.of("Or", child.children.map(gr => RawNode.of("Not", [gr])))
-                );
+                const rawOrNode = RawNode.nary(orNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
+                return this.replaceAtomicConditions(rawOrNode);
             case orNodeType:
                 // De Morgan law : not (a or b) = not a and not b
-                return this.replaceLeaves(
-                    RawNode.of("And", child.children.map(gr => RawNode.of("Not", [gr])))
-                );
+                const rawAndNode = RawNode.nary(andNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
+                return this.replaceAtomicConditions(rawAndNode);
             case inNodeType:
                 // not a in (b, c) : a not in (b, c)
-                return this.replaceLeaves(RawNode.of("NotIn", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(notInNodeType, child.children));
             case notInNodeType:
                 // not a not in (b, c) : a in (b, c)
-                return this.replaceLeaves(RawNode.of("In", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(inNodeType, child.children));
             case eqNodeType:
                 // not a == b : a != b
-                return this.replaceLeaves(RawNode.of("NotEq", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(notEqNodeType, child.children));
             case notEqNodeType:
                 // not a != b : a == b
-                return this.replaceLeaves(RawNode.of("Eq", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(eqNodeType, child.children));
             case ltNodeType:
                 // not a < b : a >= b
-                return this.replaceLeaves(RawNode.of("GtE", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(gtENodeType, child.children));
             case ltENodeType:
                 // not a <= b : a > b
-                return this.replaceLeaves(RawNode.of("Gt", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(gtNodeType, child.children));
             case gtENodeType:
                 // not a >= b : a < b
-                return this.replaceLeaves(RawNode.of("Lt", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(ltNodeType, child.children));
             case gtNodeType:
                 // not a > b : a <= b
-                return this.replaceLeaves(RawNode.of("LtE", child.children));
+                return this.replaceAtomicConditions(RawNode.binary(ltENodeType, child.children));
+            default:
+                return this.translateUnaryOp(node);
         }
-        return this.translateUnaryOp(node);
     }
 
-    #expandInNotIn(node: RawNode, rootNodeType: NaryNodeType, cmpNodeType: BinaryNodeType): NaryNodeOrLeaf {
+    #expandInNotIn(node: RawBinaryNode, rootNodeType: NaryNodeType, cmpNodeType: BinaryNodeType): NaryNodeOrAtomicCondition {
         const [value, container] = node.children;
         if (isJSONPrimitive(container)) {
             return this.translateBinaryOp(node);
@@ -558,24 +563,40 @@ export class LeafTranslator {
 
         if (container.nodeType === listNodeType) {
             if (container.children.length === 1) {
-                const eqNode = new RawNode(cmpNodeType, [value, container.children[0]]);
-                return this.replaceLeaves(eqNode);
+                const eqNode = RawNode.binary(cmpNodeType, [value, container.children[0]]);
+                return this.replaceAtomicConditions(eqNode);
             } else {
                 const orNode = new RawNode(
                     rootNodeType,
-                    container.children.map(v => new RawNode(cmpNodeType, [value, v]))
+                    container.children.map(v => RawNode.binary(cmpNodeType, [value, v]))
                 );
-                return this.replaceLeaves(orNode);
+                return this.replaceAtomicConditions(orNode);
             }
         } else {
             return this.translateBinaryOp(node);
         }
     }
 
-    private translateBinaryOp(node: RawNode): Leaf {
-        node.assertBinary();
+    private translateUnaryOp(node: RawUnaryNode): AtomicCondition {
+        let child = node.children[0];
+        const inner = this.replaceAtomicConditions(child) as AtomicCondition;
+        const operator = node.nodeType.operator;
+        let childValue;
+        if (node.hasPriorityOver(child)) {
+            childValue = `(${inner.value})`;
+        } else {
+            childValue = inner.value; // should not happen: every other operator has precedence.
+        }
+        return {
+            value: `${operator} ${childValue}`,
+            objDeps: new Set(inner.objDeps),
+            node: node,
+        };
+    }
+
+    private translateBinaryOp(node: RawBinaryNode): AtomicCondition {
         const leftNode = node.children[0];
-        const left = this.replaceLeaves(leftNode) as Leaf;
+        const left = this.replaceAtomicConditions(leftNode) as AtomicCondition;
         let leftValue;
         if (node.hasPriorityOver(leftNode)) {
             leftValue = `(${left.value})`;
@@ -584,7 +605,7 @@ export class LeafTranslator {
         }
 
         let rightNode = node.children[1];
-        const right = this.replaceLeaves(rightNode) as Leaf;
+        const right = this.replaceAtomicConditions(rightNode) as AtomicCondition;
         let rightValue;
         if (node.hasPriorityOver(rightNode)) {
             rightValue = `(${right.value})`;
@@ -600,69 +621,55 @@ export class LeafTranslator {
         };
     }
 
-    private translateUnaryOp(node: RawNode): Leaf {
-        node.assertUnary();
-        let child = node.children[0];
-        const inner = this.replaceLeaves(child) as Leaf;
-        const operator = node.nodeType.operator;
-        let childValue;
-        if (node.hasPriorityOver(child)) {
-            childValue = `(${inner.value})`;
-        } else {
-            childValue = inner.value; // should not happen: every other operator has precedence.
+    private valueToAtomicCondition(node: RawNodeOrPrimitive): AtomicCondition {
+        if (isJSONPrimitive(node)) {
+            // JSON primitive (null, bool, number, string)
+            return this.primitiveToAtomicCondition(node);
         }
-        return {
-            value: `${operator} ${childValue}`,
-            objDeps: new Set(inner.objDeps),
-            node: node,
-        };
+
+        const nt = node.nodeType;
+        switch (nt) {
+            case nameNodeType:
+                const name = node.children[0] as string;
+                if (RESERVED_NAMES.has(name)) {
+                    return {value: name, objDeps: new Set([name]), node: node};
+                }
+                return {value: name, objDeps: new Set(), node: node};
+            case attrNodeType:
+                const obj = this.valueToAtomicCondition(node.children[0]);
+                const attr = node.children[1] as string;
+                return {
+                    value: `${obj.value}.${attr}`,
+                    objDeps: new Set(obj.objDeps),
+                    node: node,
+                };
+            case constNodeType:
+                const constVal = node.children[0] as JSONPrimitive;
+                return {value: JSON.stringify(constVal), objDeps: new Set(), node: node};
+            case commentNodeType:
+                const comment = node.children[0] as string;
+                return {value: `Comment[${comment}]`, objDeps: new Set(), node: node};
+            case listNodeType:
+                const conditions = node.children.map(v => this.replaceAtomicConditions(v));
+                const values = conditions.map(nodeOrCondition => (nodeOrCondition as AtomicCondition).value);
+                const deps = new Set<string>();
+                conditions.forEach(v => {
+                    (v as AtomicCondition).objDeps.forEach(dep => {
+                        deps.add(dep);
+                    })
+                });
+                return {
+                    value: "["+values.join(", ")+"]",
+                    objDeps: deps,
+                    node: node
+                };
+        }
+        // fallback
+        return {value: `err${JSON.stringify(node)}`, objDeps: new Set(), node: node};
     }
 
-    private primitiveToLeaf(node: RawNodeOrPrimitive): Leaf {
-        if (node instanceof RawNode) {
-            const nt = node.nodeType;
-            switch (nt) {
-                case nameNodeType:
-                    const name = node.children[0] as string;
-                    if (RESERVED_NAMES.has(name)) {
-                        return {value: name, objDeps: new Set([name]), node: node};
-                    }
-                    return {value: name, objDeps: new Set(), node: node};
-                case attrNodeType:
-                    const obj = this.primitiveToLeaf(node.children[0] as any);
-                    const attr = node.children[1] as string;
-                    return {
-                        value: `${obj.value}.${attr}`,
-                        objDeps: new Set(obj.objDeps),
-                        node: node,
-                    };
-                case constNodeType:
-                    const constVal = node.children[0] as JSONPrimitive;
-                    return {value: JSON.stringify(constVal), objDeps: new Set(), node: node};
-                case commentNodeType:
-                    const comment = node.children[0] as string;
-                    return {value: `Comment[${comment}]`, objDeps: new Set(), node: node};
-                case listNodeType:
-                    const leaves = node.children.map(v => this.replaceLeaves(v));
-                    const values = leaves.map(leaf => (leaf as Leaf).value);
-                    const deps = new Set<string>();
-                    leaves.forEach(v => {
-                        (v as Leaf).objDeps.forEach(dep => {
-                            deps.add(dep);
-                        })
-                    });
-                    return {
-                        value: "["+values.join(", ")+"]",
-                        objDeps: deps,
-                        node: node
-                    };
-            }
-            // fallback
-            return {value: `err${JSON.stringify(node)}`, objDeps: new Set(), node: node};
-        } else {
-            // primitive JSON
-            return {value: String(node), objDeps: new Set(), node: node};
-        }
+    private primitiveToAtomicCondition(node: JSONPrimitive): AtomicCondition {
+        return {value: String(node), objDeps: new Set(), node: node};
     }
 }
 
@@ -672,25 +679,25 @@ export class NodeHelper {
      *
      * Returns two arrays `[recExpressions, userExpressions]`
      */
-    findUsersAndRecs(node: FinalNodeOrLeaf): { users: Leaf[], recs: Leaf[] } {
-        const users: Set<Leaf> = new Set();
-        const recs: Set<Leaf> = new Set();
+    findUsersAndRecs(node: FinalNodeOrAtomicCondition): { users: AtomicCondition[], recs: AtomicCondition[] } {
+        const users: Set<AtomicCondition> = new Set();
+        const recs: Set<AtomicCondition> = new Set();
 
-        function walkLeaf(leaf: Leaf) {
-            if (leaf.objDeps.has("rec") || leaf.objDeps.has("newRec")) {
-                recs.add(leaf);
-            } else if (leaf.objDeps.has("user")) {
-                users.add(leaf);
-            } else if (leaf.value !== "") {
-                recs.add(leaf);
+        function walkCondition(condition: AtomicCondition) {
+            if (condition.objDeps.has("rec") || condition.objDeps.has("newRec")) {
+                recs.add(condition);
+            } else if (condition.objDeps.has("user")) {
+                users.add(condition);
+            } else if (condition.value !== "") {
+                recs.add(condition);
             }
         }
 
-        if (isLeaf(node)) {
-            walkLeaf(node);
+        if (isAtomicCondition(node)) {
+            walkCondition(node);
         } else if (node instanceof FinalNode) {
             for (const child of node.children) {
-                walkLeaf(child);
+                walkCondition(child);
             }
         }
         return {users: Array.from(users).sort(), recs: Array.from(recs).sort()};
@@ -725,8 +732,8 @@ export class RowsFactory {
     }
 
     private atomicRuleToCSVRow(rule: AtomicRule, n: number) {
-        const usersExpression = leavesToExpression(rule.users);
-        const recExpression = leavesToExpression(rule.recs);
+        const usersExpression = atomicConditionsToExpression(rule.users);
+        const recExpression = atomicConditionsToExpression(rule.recs);
 
         const operation = NAME_BY_PERMISSION_CODE[rule.permission.code];
         return [

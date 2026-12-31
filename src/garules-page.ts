@@ -1,4 +1,4 @@
-import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, leavesToExpression} from "./garules-common";
+import {ALLOWED, AtomicRule, CrudLitteral, FORBIDDEN, atomicConditionsToExpression} from "./garules-common";
 import {NAME_BY_PERMISSION_CODE, PERMISSION_CODE_BY_NAME} from "./grist-atomic-rules";
 
 type Filters = {
@@ -80,7 +80,7 @@ export class GARHTMLPageHandler {
             button.dataset.row = String(index);
 
             const usersCell = clone.querySelector(`[data-field="user"]`) as HTMLTableCellElement;
-            usersCell.textContent = leavesToExpression(rule.users);
+            usersCell.textContent = atomicConditionsToExpression(rule.users);
 
             const actionsCell = clone.querySelector(`[data-field="action"]`) as HTMLTableCellElement;
             actionsCell.textContent = NAME_BY_PERMISSION_CODE[rule.permission.code];
@@ -92,7 +92,7 @@ export class GARHTMLPageHandler {
             columnCell.textContent = rule.resource.colId;
 
             const expressionCell = clone.querySelector(`[data-field="expression"]`) as HTMLTableCellElement;
-            expressionCell.textContent = leavesToExpression(rule.recs);
+            expressionCell.textContent = atomicConditionsToExpression(rule.recs);
 
             const statusCell = clone.querySelector(`[data-field="status"]`) as HTMLTableCellElement;
             statusCell.textContent = rule.permission.value ? ALLOWED : FORBIDDEN;
@@ -157,7 +157,7 @@ export class GARHTMLPageHandler {
     }
 
     addUserFilter(th: HTMLTableCellElement) {
-        const func = (atomicRule: AtomicRule) => atomicRule.users.map((leaf) => leaf.value);
+        const func = (atomicRule: AtomicRule) => atomicRule.users.map((condition) => condition.value);
         const locked = new Set<string>(["*"]);
         const baseFilter = this.#buildAnyFilter(func, locked, "*");
         const anyFilter = {
@@ -209,7 +209,7 @@ export class GARHTMLPageHandler {
     }
 
     addExpressionFilter(th: HTMLTableCellElement) {
-        const func = (atomicRule: AtomicRule) => atomicRule.recs.map((leaf) => leaf.value);
+        const func = (atomicRule: AtomicRule) => atomicRule.recs.map((condition) => condition.value);
         const locked = new Set<string>(["*"]);
         const baseFilter = this.#buildAnyFilter(func, locked, "*");
         const anyFilter = {

@@ -1,4 +1,4 @@
-import {LeafTranslator, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
+import {NodeTranslator, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 import {andNodeType, NaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
@@ -61,10 +61,10 @@ describe("NodeCleaner", () => {
     it("Should expand then reduce", () => {
         const factory = new RawNodeFactory();
         const cleaner = new NodeCleaner();
-        const translator = new LeafTranslator();
+        const translator = new NodeTranslator();
 
         const rawNode = factory.toRawNode(PERMISSIONS);
-        const node = translator.replaceLeaves(rawNode);
+        const node = translator.replaceAtomicConditions(rawNode);
         const finalNode = cleaner.cleanNode(node);
 
         expect(finalNode).toEqual(new NaryNode(orNodeType, [
@@ -72,27 +72,27 @@ describe("NodeCleaner", () => {
                 {
                     value: "user.Team.PROFIL_CODE == \"WSER\"",
                     objDeps: new Set(["user"]),
-                    node: RawNode.of("Eq", [
+                    node: RawNode.ofCode("Eq", [
                         rawAttr("user", "Team", "PROFIL_CODE"),
                         rawConst("WSER")
                     ])
                 }, {
                     value: "rec.SERVICE == user.Team.SERVICE",
                     objDeps: new Set(["rec", "user"]),
-                    node: RawNode.of("Eq", [
+                    node: RawNode.ofCode("Eq", [
                         rawAttr("rec", "SERVICE"),
                         rawAttr("user", "Team", "SERVICE")
                     ])
                 }, {
                     value: "not rec.IDIR_SIGN_DATE",
                     objDeps: new Set(["rec"]),
-                    node: RawNode.of("Not", [
+                    node: RawNode.ofCode("Not", [
                         rawAttr("rec", "IDIR_SIGN_DATE")
                     ])
                 }, {
                     value: "newRec.ISER_SIGN_DATE is null",
                     objDeps: new Set(["newRec"]),
-                    node: RawNode.of("Is", [
+                    node: RawNode.ofCode("Is", [
                         rawAttr("newRec", "ISER_SIGN_DATE"),
                         rawConst(null)
                     ])
@@ -102,34 +102,34 @@ describe("NodeCleaner", () => {
                 {
                     value: "user.Team.PROFIL_CODE == \"VSER\"",
                     objDeps: new Set(["user"]),
-                    node: RawNode.of("Eq", [
+                    node: RawNode.ofCode("Eq", [
                         rawAttr("user", "Team", "PROFIL_CODE"),
                         rawConst("VSER")
                     ])
                 }, {
                     value: "user.Team.DELEGATION > rec.ISER_DELEGATION",
                     objDeps: new Set(["rec", "user"]),
-                    node: RawNode.of("Gt", [
+                    node: RawNode.ofCode("Gt", [
                         rawAttr("user", "Team", "DELEGATION"),
                         rawAttr("rec", "ISER_DELEGATION")
                     ])
                 }, {
                     value: "rec.SERVICE == user.Team.SERVICE",
                     objDeps: new Set(["rec", "user"]),
-                    node: RawNode.of("Eq", [
+                    node: RawNode.ofCode("Eq", [
                         rawAttr("rec", "SERVICE"),
                         rawAttr("user", "Team", "SERVICE")
                     ])
                 }, {
                     value: "not rec.IDIR_SIGN_DATE",
                     objDeps: new Set(["rec"]),
-                    node: RawNode.of("Not", [
+                    node: RawNode.ofCode("Not", [
                         rawAttr("rec", "IDIR_SIGN_DATE")
                     ])
                 }, {
                     value: "newRec.ISER_SIGN_DATE is null",
                     objDeps: new Set(["newRec"]),
-                    node: RawNode.of("Is", [
+                    node: RawNode.ofCode("Is", [
                         rawAttr("newRec", "ISER_SIGN_DATE"),
                         rawConst(null)
                     ])

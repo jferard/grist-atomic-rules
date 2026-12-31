@@ -5,7 +5,7 @@ import {
     CrudLitteral,
     getOrDefault,
     JSONPrimitive,
-    Leaf,
+    AtomicCondition,
     Lint,
     LintResult, Permission,
     RawNode
@@ -596,9 +596,9 @@ function attrUserNameLint(rule: AtomicRule) {
 function constTrueFalseLint(rule: AtomicRule) {
     const booleansFound = new Set();
 
-    function callback(leaf: Leaf) {
+    function callback(condition: AtomicCondition) {
         const extractor = new Extractor();
-        const consts = extractor.extractConsts(leaf.node);
+        const consts = extractor.extractConsts(condition.node);
 
         const booleans = [...consts].filter((c) => typeof (c) === "boolean");
         booleans.forEach(b => {

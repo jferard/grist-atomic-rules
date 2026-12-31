@@ -13,33 +13,33 @@ import {expect, mockObject} from "earl";
 
 describe("Nodes", () => {
     it("Instantiates UnaryNode", () => {
-        const leaf = {value: "1", objDeps: new Set<string>(), node: 1};
-        const unary = new UnaryNode(notNodeType, leaf);
+        const condition = {value: "1", objDeps: new Set<string>(), node: 1};
+        const unary = new UnaryNode(notNodeType, condition);
 
         expect(unary.nodeType).toEqual(notNodeType);
     });
 
-    it("instantiates BinaryNode", () => {
-        const leaf = {value: "1", objDeps: new Set<string>(), node: 1};
-        const binary = new BinaryNode(eqNodeType, leaf, leaf);
+    it("Instantiates BinaryNode", () => {
+        const condition = {value: "1", objDeps: new Set<string>(), node: 1};
+        const binary = new BinaryNode(eqNodeType, condition, condition);
 
         expect(binary.nodeType).toEqual(eqNodeType);
     });
 
-    it("instantiates NaryNode", () => {
-        const leaf = {value: "1", objDeps: new Set<string>(), node: 1};
-        const binary = new NaryNode(listNodeType, [leaf, leaf]);
+    it("Instantiates NaryNode", () => {
+        const condition = {value: "1", objDeps: new Set<string>(), node: 1};
+        const binary = new NaryNode(listNodeType, [condition, condition]);
 
         expect(binary.nodeType).toEqual(listNodeType);
     });
 
     it("covers asFinal with FinalNode and invalid NaryNode", () => {
-        const leaf = {value: "1", objDeps: new Set<string>(), node: rawConst(1)};
-        const finalNode = new FinalNode([leaf]);
+        const condition = {value: "1", objDeps: new Set<string>(), node: rawConst(1)};
+        const finalNode = new FinalNode([condition]);
         expect(asFinal(finalNode)).toEqual(finalNode);
 
-        const orNode = new NaryNode(orNodeType, [leaf]);
-        expect(() => asFinal(orNode)).toThrow("Shoud be final or leaf");
+        const orNode = new NaryNode(orNodeType, [condition]);
+        expect(() => asFinal(orNode)).toThrow("Should be final or atomic condition: Or (A)");
     });
 });
 
@@ -80,13 +80,13 @@ describe("Permission", () => {
 
 describe("Rule", () => {
     it("covers AtomicRule.hasSameUsers and hasSameRecs", () => {
-        const leaf1 = {value: "rec.A == 1", objDeps: new Set(["rec"]), node: rawConst(1)};
-        const leaf2 = {value: "rec.A == 2", objDeps: new Set(["rec"]), node: rawConst(2)};
-        const user1 = {value: "user.Email == 'a'", objDeps: new Set(["user"]), node: rawConst("a")};
+        const recCond1 = {value: "rec.A == 1", objDeps: new Set(["rec"]), node: rawConst(1)};
+        const recCond2 = {value: "rec.A == 2", objDeps: new Set(["rec"]), node: rawConst(2)};
+        const userCond1 = {value: "user.Email == 'a'", objDeps: new Set(["user"]), node: rawConst("a")};
 
-        const r1 = new AtomicRule([user1], Permission.of("R", true), new OneColResource("T", "C"), [leaf1], mockObject<ACLRule>());
-        const r2 = new AtomicRule([user1], Permission.of("R", true), new OneColResource("T", "C"), [leaf1], mockObject<ACLRule>());
-        const r3 = new AtomicRule([], Permission.of("R", true), new OneColResource("T", "C"), [leaf2], mockObject<ACLRule>());
+        const r1 = new AtomicRule([userCond1], Permission.of("R", true), new OneColResource("T", "C"), [recCond1], mockObject<ACLRule>());
+        const r2 = new AtomicRule([userCond1], Permission.of("R", true), new OneColResource("T", "C"), [recCond1], mockObject<ACLRule>());
+        const r3 = new AtomicRule([], Permission.of("R", true), new OneColResource("T", "C"), [recCond2], mockObject<ACLRule>());
 
         expect(r1.hasSameUsers(r2)).toEqual(true);
         expect(r1.hasSameUsers(r3)).toEqual(false);

@@ -1,5 +1,5 @@
 import {expect, mockObject} from "earl";
-import {ACLRule, AtomicRule, Leaf, OneColResource, Permission} from "../src/garules-common";
+import {ACLRule, AtomicRule, AtomicCondition, OneColResource, Permission} from "../src/garules-common";
 
 describe("Misc tests", () => {
     function checkSortedRules(rules: AtomicRule[]) {
@@ -18,7 +18,7 @@ describe("Misc tests", () => {
             value: "*",
             objDeps: new Set(),
             node: ""
-        } as Leaf;
+        } as AtomicCondition;
         const ruleA = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "col1"), [node], mockObject<ACLRule>({rulePos: 3}));
         const ruleStarCol = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "*"), [node], mockObject<ACLRule>({rulePos: 2}));
         const ruleStarTable = new AtomicRule([node], Permission.of("R", true), new OneColResource("*", "*"), [node], mockObject<ACLRule>({rulePos: 1}));
@@ -31,7 +31,7 @@ describe("Misc tests", () => {
             value: "*",
             objDeps: new Set(),
             node: ""
-        } as Leaf;
+        } as AtomicCondition;
         const ruleA1 = new AtomicRule([node], Permission.of("R", true), new OneColResource("TableA", "col1"), [node], mockObject<ACLRule>({rulePos: 1}));
         const ruleA2 = new AtomicRule([node], Permission.of("C", true), new OneColResource("TableA", "col1"), [node], mockObject<ACLRule>({rulePos: 2}));
         const ruleA3 = new AtomicRule([node], Permission.of("U", true), new OneColResource("TableA", "col1"), [node], mockObject<ACLRule>({rulePos: 2}));
@@ -45,17 +45,17 @@ describe("Misc tests", () => {
             value: "*",
             objDeps: new Set(),
             node: ""
-        } as Leaf;
+        } as AtomicCondition;
 
         let users1 = [
             {value: "user.Access == EDITOR", objDeps: new Set(), node: ""},
             {value: "user.Team.Status == \"Admin\""}
-        ] as Leaf[];
+        ] as AtomicCondition[];
 
-        let users2 = [{value: "user.Access == EDITOR", objDeps: new Set(), node: ""}] as Leaf[];
-        let users3 = [{value: "user.Access == OWNER", objDeps: new Set(), node: ""}] as Leaf[];
-        let users4 = [{value: "user.Team.Status == \"Admin\"", objDeps: new Set(), node: ""}] as Leaf[];
-        let users5 = [] as Leaf[];
+        let users2 = [{value: "user.Access == EDITOR", objDeps: new Set(), node: ""}] as AtomicCondition[];
+        let users3 = [{value: "user.Access == OWNER", objDeps: new Set(), node: ""}] as AtomicCondition[];
+        let users4 = [{value: "user.Team.Status == \"Admin\"", objDeps: new Set(), node: ""}] as AtomicCondition[];
+        let users5 = [] as AtomicCondition[];
 
         const ruleA1 = new AtomicRule(users1, Permission.of("R", true), new OneColResource("TableA", "col1"), [node], mockObject<ACLRule>({rulePos: 1}));
         const ruleA2 = new AtomicRule(users2, Permission.of("R", true), new OneColResource("TableA", "col1"), [node], mockObject<ACLRule>({rulePos: 1}));
