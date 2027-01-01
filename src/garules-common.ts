@@ -18,7 +18,7 @@ export type NodeTypeCode = typeof NODE_TYPES[number];
 
 type Arity = "1"|"2"|"N"|"LN"
 
-class NodeType<A extends Arity = Arity> {
+export class NodeType<A extends Arity = Arity> {
     code: NodeTypeCode;
     arity: A;
     priority: number;
@@ -75,6 +75,16 @@ class NodeType<A extends Arity = Arity> {
 
     static logicalNary(code: NodeTypeCode, priority: number, operator: string | null = null): LogicalNaryNodeType {
         return new NodeType(code, "LN", priority, operator) as LogicalNaryNodeType;
+    }
+
+    static isLogicalNary(nodeType: NodeType): nodeType is UnaryNodeType {
+        return nodeType.arity == "LN";
+    }
+
+    static assertLogicalNary(nodeType: NodeType): asserts nodeType is LogicalNaryNodeType {
+        if (!NodeType.isLogicalNary(nodeType)) {
+            throw new Error(`${nodeType.code} is not nary`);
+        }
     }
 }
 
@@ -225,6 +235,16 @@ export class RawNode<T extends NodeType = NodeType> {
 
     static logicalNary(nodeType: LogicalNaryNodeType, children: RawNodeOrPrimitive[]): RawLogicalNaryNode {
         return new RawNode<LogicalNaryNodeType>(nodeType, children) as RawLogicalNaryNode;
+    }
+
+    static isLogicalNary(node: RawNode): node is RawNaryNode {
+        return NodeType.isLogicalNary(node.nodeType);
+    }
+
+    static assertLogicalNary(node: RawNode): asserts node is RawLogicalNaryNode {
+        if (!RawNode.isLogicalNary(node)) {
+            throw new Error(`${node.nodeType.code} node should be or/and`);
+        }
     }
 
     hasPriorityOver(child: RawNodeOrPrimitive): boolean {

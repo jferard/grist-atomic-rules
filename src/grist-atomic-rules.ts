@@ -18,7 +18,7 @@ import {GARHTMLPageHandler} from "./garules-page";
 import {
     ACLRule,
     ALLOWED,
-    andNodeType,
+    andNodeType, AnyRawNode,
     asFinal,
     AtomicCondition,
     atomicConditionsToExpression,
@@ -48,8 +48,8 @@ import {
     LogicalNaryNodeType,
     ltENodeType,
     ltNodeType,
-    nameNodeType,
-    NODE_TYPE_BY_CODE,
+    nameNodeType, NaryNodeType,
+    NODE_TYPE_BY_CODE, NodeType,
     notEqNodeType,
     notInNodeType,
     notNodeType,
@@ -57,7 +57,7 @@ import {
     orNodeType,
     Permission,
     rawAttr,
-    RawBinaryNode,
+    RawBinaryNode, RawLogicalNaryNode,
     rawName,
     RawNode,
     RawNodeOrPrimitive,
@@ -217,15 +217,15 @@ export class NodeTranslator {
 
             case notNodeType:
                 RawNode.assertUnary(node);
-                return this.#translateNot(node);
+                return this.translateNot(node);
 
             case inNodeType:
                 RawNode.assertBinary(node);
-                return this.#expandInNotIn(node, orNodeType, eqNodeType);
+                return this.expandInNotIn(node, orNodeType, eqNodeType);
 
             case notInNodeType:
                 RawNode.assertBinary(node);
-                return this.#expandInNotIn(node, andNodeType, notEqNodeType);
+                return this.expandInNotIn(node, andNodeType, notEqNodeType);
 
             default:
                 if (RawNode.isValue(node)) {
@@ -240,7 +240,7 @@ export class NodeTranslator {
         }
     }
 
-    #translateNot(node: RawUnaryNode): LogicalNaryNodeOrAtomicCondition {
+    private translateNot(node: RawUnaryNode): LogicalNaryNodeOrAtomicCondition {
         // De Morgan Law, not <...
         const child = node.children[0];
         if (isJSONPrimitive(child)) {
@@ -288,7 +288,7 @@ export class NodeTranslator {
         }
     }
 
-    #expandInNotIn(node: RawBinaryNode, rootNodeType: LogicalNaryNodeType, cmpNodeType: BinaryNodeType): LogicalNaryNodeOrAtomicCondition {
+    private expandInNotIn(node: RawBinaryNode, rootNodeType: LogicalNaryNodeType, cmpNodeType: BinaryNodeType): LogicalNaryNodeOrAtomicCondition {
         const [value, container] = node.children;
         if (isJSONPrimitive(container)) {
             return this.translateBinaryOp(node);
@@ -406,22 +406,327 @@ export class NodeTranslator {
     }
 }
 
+export class NodeOptimizer {
+    /*
+     * - optimizes expressions: not not, De Morgan law...
+     * - expands and reduce or/and : (a or b) and c <=> a and c or b and c
+     */
+    optimizeNode(node: RawNodeOrPrimitive): RawNodeOrPrimitive {
+        if (isJSONPrimitive(node)) {
+            // JSON primitive (null, bool, number, string)
+            return node;
+        }
+
+        switch (node.nodeType) {
+            case orNodeType:
+                RawNode.assertLogicalNary(node);
+                return this.optimizeOr(node);
+
+            case andNodeType:
+                RawNode.assertLogicalNary(node);
+                return this.optimizeAnd(node);
+
+            case notNodeType:
+                RawNode.assertUnary(node);
+                return this.optimizeNot(node);
+
+            case inNodeType:
+                RawNode.assertBinary(node);
+                return this.optimizeInNotIn(node, orNodeType, eqNodeType);
+
+            case notInNodeType:
+                RawNode.assertBinary(node);
+                return this.optimizeInNotIn(node, andNodeType, notEqNodeType);
+
+            default:
+                return this.optimizeChildren(node);
+        }
+    }
+
+    private optimizeOr(node: RawLogicalNaryNode) : RawLogicalNaryNode {
+        return this.optimizeNestedOrAnd(node);
+    }
+
+    private optimizeNestedOrAnd(node: RawLogicalNaryNode) : RawLogicalNaryNode {
+        const optimizedChildren = node.children.map(c => this.optimizeNode(c));
+        const newChildren = [];
+        for (const child of optimizedChildren) {
+            if (isJSONPrimitive(child)) {
+                newChildren.push(child);
+            } else if (child.nodeType === node.nodeType) { // nested or to flat or
+                newChildren.push(...child.children);
+            } else {
+                newChildren.push(child);
+            }
+        }
+        return RawNode.logicalNary(node.nodeType, newChildren);
+    }
+
+    private optimizeAnd(node: RawLogicalNaryNode): RawLogicalNaryNode {
+        const optimizedChildren = node.children.map(c => this.optimizeNode(c));
+        let tracks: RawLogicalNaryNode[] = [RawNode.logicalNary(andNodeType, [])];
+        for (const child of optimizedChildren) {
+            if (isJSONPrimitive(child)) {
+                tracks.forEach(t => (t.children).push(child));
+            } else if (child.nodeType === orNodeType) {
+                // multiplication of paths
+                const newTracks: RawLogicalNaryNode[] = [];
+                for (const track of tracks) {
+                    for (const grandChild of child.children) {
+                        newTracks.push(
+                            RawNode.logicalNary(track.nodeType, [...track.children, grandChild])
+                        );
+                    }
+                }
+                tracks = newTracks;
+            } else { // And or any node
+                tracks.forEach(t => t.children.push(child));
+            }
+        }
+        let expandedNode;
+        if (tracks.length === 1) { // we didn't find any and + or
+            expandedNode = node
+        } else {
+            expandedNode = RawNode.logicalNary(orNodeType, tracks);
+        }
+        return this.optimizeNestedOrAnd(expandedNode);
+    }
+
+    private optimizeNot(node: RawUnaryNode): RawNodeOrPrimitive {
+        // De Morgan Law, not <...
+        const child = node.children[0];
+        if (isJSONPrimitive(child)) {
+            return node;
+        }
+
+        switch (child.nodeType) {
+            case notNodeType:
+                // double not
+                return this.optimizeNode(child.children[0]);
+            case andNodeType:
+                // De Morgan law : not (a and b) = not a or not b
+                const rawOrNode = RawNode.logicalNary(orNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
+                return this.optimizeNode(rawOrNode);
+            case orNodeType:
+                // De Morgan law : not (a or b) = not a and not b
+                const rawAndNode = RawNode.logicalNary(andNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
+                return this.optimizeNode(rawAndNode);
+            case inNodeType:
+                // not a in (b, c) : a not in (b, c)
+                return this.optimizeNode(RawNode.binary(notInNodeType, child.children));
+            case notInNodeType:
+                // not a not in (b, c) : a in (b, c)
+                return this.optimizeNode(RawNode.binary(inNodeType, child.children));
+            case eqNodeType:
+                // not a == b : a != b
+                return this.optimizeNode(RawNode.binary(notEqNodeType, child.children));
+            case notEqNodeType:
+                // not a != b : a == b
+                return this.optimizeNode(RawNode.binary(eqNodeType, child.children));
+            case ltNodeType:
+                // not a < b : a >= b
+                return this.optimizeNode(RawNode.binary(gtENodeType, child.children));
+            case ltENodeType:
+                // not a <= b : a > b
+                return this.optimizeNode(RawNode.binary(gtNodeType, child.children));
+            case gtENodeType:
+                // not a >= b : a < b
+                return this.optimizeNode(RawNode.binary(ltNodeType, child.children));
+            case gtNodeType:
+                // not a > b : a <= b
+                return this.optimizeNode(RawNode.binary(ltENodeType, child.children));
+            default:
+                return this.optimizeChildren(node);
+        }
+    }
+
+    private optimizeInNotIn(node: RawBinaryNode, rootNodeType: LogicalNaryNodeType, cmpNodeType: BinaryNodeType): RawNodeOrPrimitive {
+        const [value, container] = node.children;
+        if (isJSONPrimitive(container)) {
+            return node;
+        }
+
+        if (container.nodeType === listNodeType) {
+            if (container.children.length === 1) {
+                const eqNode = RawNode.binary(cmpNodeType, [value, container.children[0]]);
+                return this.optimizeNode(eqNode);
+            } else {
+                const orNode = new RawNode(
+                    rootNodeType,
+                    container.children.map(v => RawNode.binary(cmpNodeType, [value, v]))
+                );
+                return this.optimizeNode(orNode);
+            }
+        } else {
+            return this.optimizeChildren(node);
+        }
+    }
+
+    private optimizeChildren(node: AnyRawNode): AnyRawNode {
+        return RawNode.ofType(node.nodeType, node.children.map(c => this.optimizeNode(c)));
+    }
+}
+
+export class AtomicConditionsReplacer {
+    /*
+     * Converts a RawNodeOrPrimitive into LogicalNaryNodeOrAtomicCondition
+     * Recursive.
+     *
+     * - optimize expressions
+     * - replace
+     *
+     */
+    replaceAtomicConditions(node: RawNodeOrPrimitive): LogicalNaryNodeOrAtomicCondition {
+        if (isJSONPrimitive(node)) {
+            // JSON primitive (null, bool, number, string)
+            return this.primitiveToAtomicCondition(node);
+        }
+
+        if (RawNode.isValue(node)) {
+            return this.valueToAtomicCondition(node);
+        } else if (RawNode.isBinary(node)) {
+            return this.translateBinaryOp(node);
+        } else if (RawNode.isUnary(node)) {
+            return this.translateUnaryOp(node); // should not happen since Not is the only unary operator
+        } else if (RawNode.isLogicalNary(node)) {
+            const nodeType = node.nodeType;
+            NodeType.assertLogicalNary(nodeType);
+            return new LogicalNaryNode(nodeType, node.children.map(c => this.replaceAtomicConditions(c)));
+        } else {
+            throw new Error("Should not happen");
+        }
+    }
+
+    private translateUnaryOp(node: RawUnaryNode): AtomicCondition {
+        let child = node.children[0];
+        const inner = this.replaceAtomicConditions(child) as AtomicCondition;
+        const operator = node.nodeType.operator;
+        let childValue;
+        if (node.hasPriorityOver(child)) {
+            childValue = `(${inner.value})`;
+        } else {
+            childValue = inner.value; // should not happen: every other operator has precedence.
+        }
+        return {
+            value: `${operator} ${childValue}`,
+            objDeps: new Set(inner.objDeps),
+            node: node,
+        };
+    }
+
+    private translateBinaryOp(node: RawBinaryNode): AtomicCondition {
+        const leftNode = node.children[0];
+        const left = this.replaceAtomicConditions(leftNode) as AtomicCondition;
+        let leftValue;
+        if (node.hasPriorityOver(leftNode)) {
+            leftValue = `(${left.value})`;
+        } else {
+            leftValue = left.value; // should not happen: every other operator has precedence.
+        }
+
+        let rightNode = node.children[1];
+        const right = this.replaceAtomicConditions(rightNode) as AtomicCondition;
+        let rightValue;
+        if (node.hasPriorityOver(rightNode)) {
+            rightValue = `(${right.value})`;
+        } else {
+            rightValue = right.value; // should not happen: every other operator has precedence.
+        }
+
+        const operator = node.nodeType.operator!;
+        return {
+            value: `${leftValue} ${operator} ${rightValue}`,
+            objDeps: new Set([...left.objDeps, ...right.objDeps]),
+            node: node,
+        };
+    }
+
+    private valueToAtomicCondition(node: RawNodeOrPrimitive): AtomicCondition {
+        if (isJSONPrimitive(node)) {
+            // JSON primitive (null, bool, number, string)
+            return this.primitiveToAtomicCondition(node);
+        }
+
+        const nt = node.nodeType;
+        switch (nt) {
+            case nameNodeType:
+                const name = node.children[0] as string;
+                if (RESERVED_NAMES.has(name)) {
+                    return {value: name, objDeps: new Set([name]), node: node};
+                }
+                return {value: name, objDeps: new Set(), node: node};
+            case attrNodeType:
+                const obj = this.valueToAtomicCondition(node.children[0]);
+                const attr = node.children[1] as string;
+                return {
+                    value: `${obj.value}.${attr}`,
+                    objDeps: new Set(obj.objDeps),
+                    node: node,
+                };
+            case constNodeType:
+                const constVal = node.children[0] as JSONPrimitive;
+                return {value: JSON.stringify(constVal), objDeps: new Set(), node: node};
+            case commentNodeType:
+                const comment = node.children[0] as string;
+                return {value: `Comment[${comment}]`, objDeps: new Set(), node: node};
+            case listNodeType:
+                const conditions = node.children.map(v => this.replaceAtomicConditions(v));
+                const values = conditions.map(nodeOrCondition => (nodeOrCondition as AtomicCondition).value);
+                const deps = new Set<string>();
+                conditions.forEach(v => {
+                    (v as AtomicCondition).objDeps.forEach(dep => {
+                        deps.add(dep);
+                    })
+                });
+                return {
+                    value: "["+values.join(", ")+"]",
+                    objDeps: deps,
+                    node: node
+                };
+        }
+        // fallback
+        return {value: `err${JSON.stringify(node)}`, objDeps: new Set(), node: node};
+    }
+
+    private primitiveToAtomicCondition(node: JSONPrimitive): AtomicCondition {
+        return {value: String(node), objDeps: new Set(), node: node};
+    }
+}
+
+export class ParsedFormulaProcessor {
+    private factory: RawNodeFactory;
+    private optimizer: NodeOptimizer;
+    private replacer: AtomicConditionsReplacer;
+
+    static create(): ParsedFormulaProcessor {
+        return new ParsedFormulaProcessor(new RawNodeFactory(), new NodeOptimizer(), new AtomicConditionsReplacer());
+    }
+
+    constructor(factory: RawNodeFactory, optimizer: NodeOptimizer, replacer: AtomicConditionsReplacer) {
+        this.factory = factory;
+        this.optimizer = optimizer;
+        this.replacer = replacer;
+    }
+
+    processParsedFormula(aclFormulaParsed: JSONType): LogicalNaryNodeOrAtomicCondition {
+        const rawNode = this.factory.toRawNode(aclFormulaParsed);
+        const node = this.optimizer.optimizeNode(rawNode);
+        return this.replacer.replaceAtomicConditions(node);
+    }
+}
+
 export class RawACLRuleProcessor {
     private resourceById: Map<number, Resource>;
-    private translator: NodeTranslator;
-    private factory: RawNodeFactory;
-    private cleaner: NodeCleaner;
+    private formulaProcessor: ParsedFormulaProcessor
 
     static create(resourceById: Map<number, Resource>): RawACLRuleProcessor {
         return new RawACLRuleProcessor(
-            resourceById, new NodeTranslator(), new RawNodeFactory(), new NodeCleaner());
+            resourceById, ParsedFormulaProcessor.create());
     }
 
-    private constructor(resourceById: Map<number, Resource>, translator: NodeTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
+    private constructor(resourceById: Map<number, Resource>, formulaProcessor: ParsedFormulaProcessor) {
         this.resourceById = resourceById;
-        this.translator = translator;
-        this.factory = factory;
-        this.cleaner = cleaner;
+        this.formulaProcessor = formulaProcessor;
     }
 
     processRawRules(rawRules: RawACLRule[]): ACLRule[] {
@@ -451,15 +756,13 @@ export class RawACLRuleProcessor {
         if (tableId === "*SPECIAL") { // ignore seed rules
             return null;
         }
-        let finalNode = this.#extractNode(rawRule);
+        let finalNode = this.extractNode(rawRule);
         const permissions = parseACLPermissionsText(rawRule.permissionsText);
         return new ACLRule(resource, finalNode, permissions, rawRule.memo, rawRule.rulePos, rawRule.aclFormula);
     }
 
-    #extractNode(rawRule: RawACLRule): LogicalNaryNodeOrAtomicCondition {
-        const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
-        const node = this.translator.replaceAtomicConditions(rawNode);
-        return this.cleaner.cleanNode(node);
+    private extractNode(rawRule: RawACLRule): LogicalNaryNodeOrAtomicCondition {
+        return this.formulaProcessor.processParsedFormula(rawRule.aclFormulaParsed);
     }
 }
 
@@ -570,20 +873,20 @@ export class RulesAtomizer {
             // each node Or is split into several rules
             const result: AtomicRule[] = [];
             for (const child of node.children) {
-                result.push(...this.#secureToAtomic(aclRule, child));
+                result.push(...this.secureToAtomic(aclRule, child));
             }
             return result;
         } else {
-            return this.#secureToAtomic(aclRule, node);
+            return this.secureToAtomic(aclRule, node);
         }
     }
 
-    #secureToAtomic(aclRule: ACLRule, node: LogicalNaryNodeOrAtomicCondition): AtomicRule[] {
+    private secureToAtomic(aclRule: ACLRule, node: LogicalNaryNodeOrAtomicCondition): AtomicRule[] {
         const finalNode = asFinal(node);
-        return this.#toAtomic(aclRule, finalNode);
+        return this.toAtomic(aclRule, finalNode);
     }
 
-    #toAtomic(aclRule: ACLRule, node: FinalNodeOrAtomicCondition): AtomicRule[] {
+    private toAtomic(aclRule: ACLRule, node: FinalNodeOrAtomicCondition): AtomicRule[] {
         const helper = new NodeHelper();
         let {users, recs} = helper.findUsersAndRecs(node);
 
@@ -773,7 +1076,7 @@ export class RulesFactory {
     async createAtomicRules(docApi: grist.GristDocAPI): Promise<AtomicRule[]> {
         const resourceTable = await docApi.fetchTable("_grist_ACLResources");
         const rulesTable = await docApi.fetchTable("_grist_ACLRules");
-        let userAttrs = this.#findUserAttrs(rulesTable);
+        let userAttrs = this.findUserAttrs(rulesTable);
 
         const tablesTable = await docApi.fetchTable("_grist_Tables");
         const columnsTable = await docApi.fetchTable("_grist_Tables_column");
@@ -785,7 +1088,7 @@ export class RulesFactory {
         return this.createLintedRules(rawResources, rawRules, colTypeByColIdByTableId, userAttrs);
     }
 
-    #findUserAttrs(rulesTable: grist.TableData) {
+    private findUserAttrs(rulesTable: grist.TableData) {
         let userAttrs = undefined;
         for (const userAttrsText of rulesTable.userAttributes) {
             if (userAttrsText !== "") {
@@ -903,7 +1206,7 @@ export class RulesFactory {
     }
 
     createRules(rawResources: RawResource[], rawRules: RawACLRule[]): [ACLRule[], AtomicRule[]] {
-        const resourceById = this.#buildResourcesById(rawResources);
+        const resourceById = this.buildResourcesById(rawResources);
 
         // Transform raw rules
         const processor = RawACLRuleProcessor.create(resourceById);
@@ -912,7 +1215,7 @@ export class RulesFactory {
         return [rules, atomicRules];
     }
 
-    #buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
+    private buildResourcesById(rawResources: RawResource[]): Map<number, Resource> {
         const resourceById = new Map<number, Resource>();
         for (const rawResource of rawResources) {
             const resource = new Resource(rawResource.tableId, rawResource.colIds.split(","));
@@ -929,7 +1232,7 @@ export class RulesExporter {
         return rowsFactory.atomicRulesToCSVRows(atomicRules);
     }
 
-    async #generateDocument(rows: any[][]): Promise<Uint8Array<ArrayBufferLike>> {
+    private async generateDocument(rows: any[][]): Promise<Uint8Array<ArrayBufferLike>> {
         const doc = new OdsDocument();
         const sheet = doc.addSheet("AtomicRules");
 
@@ -949,7 +1252,7 @@ export class RulesExporter {
     }
 
     async downloadDocument(rows: any[][], name: string) {
-        const bytes = await this.#generateDocument(rows);
+        const bytes = await this.generateDocument(rows);
         const blob = new Blob([new Uint8Array(bytes)], {
             type: "application/vnd.oasis.opendocument.spreadsheet",
         });
