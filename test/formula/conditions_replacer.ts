@@ -1,8 +1,8 @@
-import {Extractor} from "../src/grist-atomic-rules";
+import {Extractor} from "../../src/grist-atomic-rules";
 import {expect} from "earl";
-import {AtomicCondition, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
-import {PERMISSIONS} from "./fixture/permissions_constants";
-import {AtomicConditionsReplacer, RawNodeFactory} from "../src/garules-formula";
+import {AtomicCondition, rawAttr, rawConst, rawName, RawNode} from "../../src/garules-common";
+import {PERMISSIONS} from "../fixture/permissions_constants";
+import {AtomicConditionsReplacer, RawNodeFactory} from "../../src/garules-formula";
 
 describe("AtomicConditionsReplacer", () => {
     const replacer = new AtomicConditionsReplacer();

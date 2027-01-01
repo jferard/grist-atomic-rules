@@ -1,7 +1,7 @@
 import {expect} from "earl";
-import {andNodeType, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
-import {NodeOptimizer, ParsedFormulaProcessor} from "../src/garules-formula";
-import {PERMISSIONS} from "./fixture/permissions_constants";
+import {andNodeType, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../../src/garules-common";
+import {NodeOptimizer, ParsedFormulaProcessor} from "../../src/garules-formula";
+import {PERMISSIONS} from "../fixture/permissions_constants";
 
 describe("NodeOptimizer: basics", () => {
     const optimizer = new NodeOptimizer();

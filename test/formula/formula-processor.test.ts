@@ -1,7 +1,7 @@
-import {ParsedFormulaProcessor} from "../src/garules-formula";
-import {PERMISSIONS} from "./fixture/permissions_constants";
+import {ParsedFormulaProcessor} from "../../src/garules-formula";
+import {PERMISSIONS} from "../fixture/permissions_constants";
 import {expect} from "earl";
-import {andNodeType, LogicalNaryNode, orNodeType, rawAttr, rawConst, RawNode} from "../src/garules-common";
+import {andNodeType, LogicalNaryNode, orNodeType, rawAttr, rawConst, RawNode} from "../../src/garules-common";
 
 describe("ParsedFormulaProcessor", () => {
     const processor = ParsedFormulaProcessor.create();
