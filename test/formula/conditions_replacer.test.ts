@@ -132,15 +132,6 @@ describe("AtomicConditionsReplacer", () => {
         });
     });
 
-    it("handles arithmetic priority", () => {
-        const arithmeticNode = RawNode.ofCode("Mult", [rawConst(2), RawNode.ofCode("Add", [rawConst(3), rawConst(4)])]);
-        expect(replacer.replaceAtomicConditions(arithmeticNode)).toEqual({
-            value: "2 * (3 + 4)",
-            objDeps: new Set(),
-            node: arithmeticNode,
-        });
-    });
-
     it("extracts consts", () => {
         const extractor = new Extractor();
         const factory = new RawNodeFactory();
@@ -170,6 +161,45 @@ describe("AtomicConditionsReplacer", () => {
         });
     });
 
+    it("covers attr of something weird", () => {
+        const eqNode = RawNode.ofCode("Eq", [rawConst(1), rawConst(1)]);
+        const attrOfEq = RawNode.ofCode("Attr", [eqNode, "field"]);
+        expect((replacer.replaceAtomicConditions(attrOfEq) as AtomicCondition).value).toInclude("err");
+    });
+});
+
+describe("AtomicConditionsReplacer: operator priority", () => {
+    const replacer = new AtomicConditionsReplacer();
+
+    it("Wraps child in parentheses when Not has priority over child", () => {
+        // Not has higher precedence than Eq, so Not(Eq(a, b)) -> "not (a == b)"
+        const node = RawNode.ofCode("Not", [
+            RawNode.ofCode("Or", [rawName("a"), rawName("b")])
+        ]);
+        expect(() => replacer.replaceAtomicConditions(node)).toThrow();
+    });
+
+    it("handles arithmetic priority", () => {
+        const arithmeticNode = RawNode.ofCode("Mult", [rawConst(2), RawNode.ofCode("Add", [rawConst(3), rawConst(4)])]);
+        expect(replacer.replaceAtomicConditions(arithmeticNode)).toEqual({
+            value: "2 * (3 + 4)",
+            objDeps: new Set(),
+            node: arithmeticNode,
+        });
+    });
+
+    it("Wraps both left and right operands when parent binary operator has higher priority", () => {
+        // Mult has higher precedence than Add -> "(1 + 2) * (3 + 4)"
+        const node = RawNode.ofCode("Mult", [
+            RawNode.ofCode("Add", [rawConst(1), rawConst(2)]),
+            RawNode.ofCode("Add", [rawConst(3), rawConst(4)]),
+        ]);
+        expect(replacer.replaceAtomicConditions(node)).toEqual({
+            value: "(1 + 2) * (3 + 4)",
+            objDeps: new Set(),
+            node: node,
+        });
+    });
     it("covers NodeTranslator operator precedence", () => {
         const eqWithAdd = RawNode.ofCode("Add", [
             RawNode.ofCode("Eq", [rawConst(1), rawConst(2)]),
@@ -179,14 +209,30 @@ describe("AtomicConditionsReplacer", () => {
     });
 
     it("covers NodeTranslator operator precedence", () => {
-        const notPrimitive = RawNode.ofCode("Not", [true]);
+        const notPrimitive = RawNode.ofCode("Not", [RawNode.ofCode("Const", [true])]);
         expect((replacer.replaceAtomicConditions(notPrimitive) as AtomicCondition).value).toEqual("not true");
-
     });
 
-    it("covers attr of something weird", () => {
-        const eqNode = RawNode.ofCode("Eq", [rawConst(1), rawConst(1)]);
-        const attrOfEq = RawNode.ofCode("Attr", [eqNode, "field"]);
-        expect((replacer.replaceAtomicConditions(attrOfEq) as AtomicCondition).value).toInclude("err");
+    it("Translates Comment node inside a binary expression", () => {
+        const commentNode = RawNode.ofCode("Comment", ["note"]);
+        const eqNode = RawNode.ofCode("Eq", [rawName("x"), commentNode]);
+        expect(replacer.replaceAtomicConditions(eqNode)).toEqual({
+            value: "x == Comment[note]",
+            objDeps: new Set(),
+            node: eqNode,
+        });
+    });
+
+    it("Translates List node and aggregates objDeps from elements", () => {
+        const listNode = RawNode.ofCode("List", [
+            rawAttr("user", "Id"),
+            rawAttr("rec", "OwnerId"),
+            rawConst(0),
+        ]);
+        expect(replacer.replaceAtomicConditions(listNode)).toEqual({
+            value: "[user.Id, rec.OwnerId, 0]",
+            objDeps: new Set(["user", "rec"]),
+            node: listNode,
+        });
     });
 });

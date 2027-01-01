@@ -9,7 +9,7 @@ import {
     eqNodeType,
     gtENodeType,
     gtNodeType,
-    inNodeType,
+    inNodeType, isAtomicCondition,
     isJSONPrimitive,
     isNodeTypeCode,
     JSONPrimitive,
@@ -97,6 +97,12 @@ export class NodeOptimizer {
                 RawNode.assertBinary(node);
                 return this.optimizeInNotIn(node, andNodeType, notEqNodeType);
 
+            case attrNodeType:
+                if (isJSONPrimitive(node.children[0])) {
+                    throw new Error("Can't attr on raw node")
+                }
+                return this.optimizeChildren(node);
+
             default:
                 return this.optimizeChildren(node);
         }
@@ -111,7 +117,7 @@ export class NodeOptimizer {
         const newChildren = [];
         for (const child of optimizedChildren) {
             if (isJSONPrimitive(child)) {
-                newChildren.push(child);
+                throw new Error(`Should not have raw JSON const`);
             } else if (child.nodeType === node.nodeType) { // nested or to flat or
                 newChildren.push(...child.children);
             } else {
@@ -155,7 +161,7 @@ export class NodeOptimizer {
         // De Morgan Law, not <...
         const child = node.children[0];
         if (isJSONPrimitive(child)) {
-            return node;
+            throw new Error(`Should not have raw JSON const`);
         }
 
         switch (child.nodeType) {
@@ -201,8 +207,8 @@ export class NodeOptimizer {
 
     private optimizeInNotIn(node: RawBinaryNode, rootNodeType: LogicalNaryNodeType, cmpNodeType: BinaryNodeType): RawNodeOrPrimitive {
         const [value, container] = node.children;
-        if (isJSONPrimitive(container)) {
-            return node;
+        if (isJSONPrimitive(value) || isJSONPrimitive(container)) {
+            throw new Error(`Should not have raw JSON const`);
         }
 
         if (container.nodeType === listNodeType) {
@@ -258,11 +264,14 @@ export class AtomicConditionsReplacer {
 
     private translateUnaryOp(node: RawUnaryNode): AtomicCondition {
         let child = node.children[0];
-        const inner = this.replaceAtomicConditions(child) as AtomicCondition;
+        const inner = this.replaceAtomicConditions(child);
+        if (!isAtomicCondition(inner)) {
+            throw new Error("No LogicalNaryNode allowed here");
+        }
         const operator = node.nodeType.operator;
         let childValue;
         if (node.hasPriorityOver(child)) {
-            childValue = `(${inner.value})`;
+            childValue = `(${inner.value})`; // won't happen (not priority is weak)!!!
         } else {
             childValue = inner.value; // should not happen: every other operator has precedence.
         }
@@ -302,8 +311,7 @@ export class AtomicConditionsReplacer {
 
     private valueToAtomicCondition(node: RawNodeOrPrimitive): AtomicCondition {
         if (isJSONPrimitive(node)) {
-            // JSON primitive (null, bool, number, string)
-            return this.primitiveToAtomicCondition(node);
+            throw new Error(`Should not have raw JSON const`);
         }
 
         const nt = node.nodeType;

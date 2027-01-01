@@ -1,7 +1,36 @@
 import {expect} from "earl";
 import {andNodeType, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../../src/garules-common";
-import {NodeOptimizer, ParsedFormulaProcessor} from "../../src/garules-formula";
-import {PERMISSIONS} from "../fixture/permissions_constants";
+import {NodeOptimizer} from "../../src/garules-formula";
+
+describe("NodeOptimizer: errors", () => {
+    const optimizer = new NodeOptimizer();
+
+    it("Checks JSON primitives inside Or", () => {
+        const node = RawNode.ofCode("Or", [true, false]);
+        expect(() => optimizer.optimizeNode(node)).toThrow();
+    });
+
+    it("Checks JSON primitives inside And", () => {
+        const node = RawNode.ofCode("And", [true, false]);
+        expect(() => optimizer.optimizeNode(node)).toThrow();
+    });
+
+    it("Checks JSON primitives inside Not", () => {
+        const node = RawNode.ofCode("Not", [true]);
+        expect(() => optimizer.optimizeNode(node)).toThrow();
+    });
+
+    it("Checks JSON primitives inside In", () => {
+        const node = RawNode.ofCode("In", ["ab", "abc"]);
+        expect(() => optimizer.optimizeNode(node)).toThrow();
+    });
+
+    it("Checks JSON primitives inside Attr", () => {
+        const node = RawNode.ofCode("Attr", ["rawString", "length"]);
+        expect(() => optimizer.optimizeNode(node)).toThrow();
+    });
+});
+
 
 describe("NodeOptimizer: basics", () => {
     const optimizer = new NodeOptimizer();
@@ -119,6 +148,23 @@ describe("NodeOptimizer: in lists", () => {
             [xAttr1, xAttr2]));
     });
 
+    it("Translates Not(NotIn) into In (and expands list)", () => {
+        const xAttr = rawAttr("user", "Email");
+        const xConst1 = rawConst("a@b.com");
+        const xConst2 = rawConst("c@d.com");
+
+        const listNode = RawNode.ofCode("List", [xConst1, xConst2]);
+        const node = RawNode.ofCode("Not", [
+            RawNode.ofCode("NotIn", [xAttr, listNode]),
+        ]);
+
+        expect(optimizer.optimizeNode(node)).toEqual(
+            RawNode.logicalNary(orNodeType, [
+                RawNode.ofCode("Eq", [xAttr, xConst1]),
+                RawNode.ofCode("Eq", [xAttr, xConst2]),
+            ])
+        );
+    });
 });
 
 describe("NodeOptimizer: Not comparison inversions", () => {

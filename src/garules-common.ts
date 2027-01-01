@@ -39,12 +39,6 @@ export class NodeType<A extends Arity = Arity> {
         return nodeType.arity == "1";
     }
 
-    static assertUnary(nodeType: NodeType): asserts nodeType is UnaryNodeType {
-        if (!NodeType.isUnary(nodeType)) {
-            throw new Error(`${nodeType.code} is not binary`);
-        }
-    }
-
     static binary(code: NodeTypeCode, priority: number, operator: string | null = null): BinaryNodeType {
         return new NodeType(code, "2", priority, operator) as BinaryNodeType;
     }
@@ -53,24 +47,12 @@ export class NodeType<A extends Arity = Arity> {
         return nodeType.arity == "2";
     }
 
-    static assertBinary(nodeType: NodeType): asserts nodeType is BinaryNodeType {
-        if (!NodeType.isBinary(nodeType)) {
-            throw new Error(`${nodeType.code} is not binary`);
-        }
-    }
-
     static nary(code: NodeTypeCode, priority: number, operator: string | null = null): NaryNodeType {
         return new NodeType(code, "N", priority, operator) as NaryNodeType;
     }
 
     static isNary(nodeType: NodeType): nodeType is UnaryNodeType {
         return nodeType.arity == "N" || nodeType.arity == "LN";
-    }
-
-    static assertNary(nodeType: NodeType): asserts nodeType is NaryNodeType {
-        if (!NodeType.isNary(nodeType)) {
-            throw new Error(`${nodeType.code} is not nary`);
-        }
     }
 
     static logicalNary(code: NodeTypeCode, priority: number, operator: string | null = null): LogicalNaryNodeType {
