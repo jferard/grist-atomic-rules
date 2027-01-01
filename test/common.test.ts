@@ -7,7 +7,7 @@ import {
     getOrDefault,
     LintResult,
     listNodeType,
-    NaryNode,
+    LogicalNaryNode,
     OneColResource,
     orNodeType,
     Permission,
@@ -18,7 +18,7 @@ import {expect, mockObject} from "earl";
 describe("Nodes", () => {
     it("Instantiates NaryNode", () => {
         const condition = {value: "1", objDeps: new Set<string>(), node: 1};
-        const binary = new NaryNode(listNodeType, [condition, condition]);
+        const binary = new LogicalNaryNode(listNodeType, [condition, condition]);
 
         expect(binary.nodeType).toEqual(listNodeType);
     });
@@ -28,7 +28,7 @@ describe("Nodes", () => {
         const finalNode = new FinalNode([condition]);
         expect(asFinal(finalNode)).toEqual(finalNode);
 
-        const orNode = new NaryNode(orNodeType, [condition]);
+        const orNode = new LogicalNaryNode(orNodeType, [condition]);
         expect(() => asFinal(orNode)).toThrow("Should be final or atomic condition: Or (A)");
     });
 });

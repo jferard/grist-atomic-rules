@@ -1,7 +1,7 @@
 import {NodeTranslator, NodeCleaner, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
 import {PERMISSIONS} from "./fixture/permissions_constants";
-import {andNodeType, NaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
+import {andNodeType, LogicalNaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
 
 describe("NodeCleaner", () => {
     const cleaner = new NodeCleaner();
@@ -12,10 +12,10 @@ describe("NodeCleaner", () => {
         const b = { value: "B", objDeps: new Set<string>(), node: rawName("B") };
         const c = { value: "C", objDeps: new Set<string>(), node: rawName("C") };
 
-        const tree = new NaryNode(andNodeType, [new NaryNode(orNodeType, [a, b]), c]);
-        expect(cleaner.cleanNode(tree)).toEqual(new NaryNode(orNodeType, [
-            new NaryNode(andNodeType, [a, c]),
-            new NaryNode(andNodeType, [b, c])
+        const tree = new LogicalNaryNode(andNodeType, [new LogicalNaryNode(orNodeType, [a, b]), c]);
+        expect(cleaner.cleanNode(tree)).toEqual(new LogicalNaryNode(orNodeType, [
+            new LogicalNaryNode(andNodeType, [a, c]),
+            new LogicalNaryNode(andNodeType, [b, c])
         ]));
     });
 
@@ -25,17 +25,17 @@ describe("NodeCleaner", () => {
         const b = { value: "B", objDeps: new Set<string>(), node: rawName("B") };
         const c = { value: "C", objDeps: new Set<string>(), node: rawName("C") };
 
-        const tree = new NaryNode(orNodeType,
-            [new NaryNode(andNodeType, [a, b]), c]);
-        expect(cleaner.cleanNode(tree)).toEqual(new NaryNode(orNodeType,
-            [new NaryNode(andNodeType, [a, b]), c]));
+        const tree = new LogicalNaryNode(orNodeType,
+            [new LogicalNaryNode(andNodeType, [a, b]), c]);
+        expect(cleaner.cleanNode(tree)).toEqual(new LogicalNaryNode(orNodeType,
+            [new LogicalNaryNode(andNodeType, [a, b]), c]));
     });
 
     it("Keeps And nodes intact when children contain other And nodes without Or", () => {
         const cleaner = new NodeCleaner();
-        const innerAnd1 = new NaryNode(andNodeType, [{ value: "a", objDeps: new Set(), node: rawName("a") }]);
-        const innerAnd2 = new NaryNode(andNodeType, [{ value: "b", objDeps: new Set(), node: rawName("b") }]);
-        const outerAnd = new NaryNode(andNodeType, [innerAnd1, innerAnd2]);
+        const innerAnd1 = new LogicalNaryNode(andNodeType, [{ value: "a", objDeps: new Set(), node: rawName("a") }]);
+        const innerAnd2 = new LogicalNaryNode(andNodeType, [{ value: "b", objDeps: new Set(), node: rawName("b") }]);
+        const outerAnd = new LogicalNaryNode(andNodeType, [innerAnd1, innerAnd2]);
 
         expect(cleaner.expand(outerAnd)).toEqual(outerAnd);
     });
@@ -44,18 +44,18 @@ describe("NodeCleaner", () => {
         const cleaner = new NodeCleaner();
         const a = { value: "a", objDeps: new Set<string>(), node: rawName("a") };
         const b = { value: "b", objDeps: new Set<string>(), node: rawName("b") };
-        const nestedOr = new NaryNode(orNodeType, [new NaryNode(orNodeType, [a]), b]);
+        const nestedOr = new LogicalNaryNode(orNodeType, [new LogicalNaryNode(orNodeType, [a]), b]);
 
-        expect(cleaner.reduce(nestedOr)).toEqual(new NaryNode(orNodeType, [a, b]));
+        expect(cleaner.reduce(nestedOr)).toEqual(new LogicalNaryNode(orNodeType, [a, b]));
     });
 
     it("Flattens nested And nodes in reduce", () => {
         const cleaner = new NodeCleaner();
         const a = { value: "a", objDeps: new Set<string>(), node: rawName("a") };
         const b = { value: "b", objDeps: new Set<string>(), node: rawName("b") };
-        const nestedAnd = new NaryNode(andNodeType, [new NaryNode(andNodeType, [a]), b]);
+        const nestedAnd = new LogicalNaryNode(andNodeType, [new LogicalNaryNode(andNodeType, [a]), b]);
 
-        expect(cleaner.reduce(nestedAnd)).toEqual(new NaryNode(andNodeType, [a, b]));
+        expect(cleaner.reduce(nestedAnd)).toEqual(new LogicalNaryNode(andNodeType, [a, b]));
     });
 
     it("Should expand then reduce", () => {
@@ -67,8 +67,8 @@ describe("NodeCleaner", () => {
         const node = translator.replaceAtomicConditions(rawNode);
         const finalNode = cleaner.cleanNode(node);
 
-        expect(finalNode).toEqual(new NaryNode(orNodeType, [
-            new NaryNode(andNodeType, [
+        expect(finalNode).toEqual(new LogicalNaryNode(orNodeType, [
+            new LogicalNaryNode(andNodeType, [
                 {
                     value: "user.Team.PROFIL_CODE == \"WSER\"",
                     objDeps: new Set(["user"]),
@@ -98,7 +98,7 @@ describe("NodeCleaner", () => {
                     ])
                 },
             ]),
-            new NaryNode(andNodeType, [
+            new LogicalNaryNode(andNodeType, [
                 {
                     value: "user.Team.PROFIL_CODE == \"VSER\"",
                     objDeps: new Set(["user"]),
@@ -142,8 +142,8 @@ describe("NodeCleaner", () => {
         const cleaner = new NodeCleaner();
         const a = { value: "a", objDeps: new Set<string>(), node: rawName("a") };
         const b = { value: "b", objDeps: new Set<string>(), node: rawName("b") };
-        const orChild = new NaryNode(orNodeType, [a, b]);
-        const andNode = new NaryNode(andNodeType, [orChild]);
+        const orChild = new LogicalNaryNode(orNodeType, [a, b]);
+        const andNode = new LogicalNaryNode(andNodeType, [orChild]);
 
         expect(cleaner.reduce(andNode)).toEqual(andNode);
     });

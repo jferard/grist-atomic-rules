@@ -16,7 +16,7 @@ const NODE_TYPES = [
 
 export type NodeTypeCode = typeof NODE_TYPES[number];
 
-type Arity = "1"|"2"|"N"
+type Arity = "1"|"2"|"N"|"LN"
 
 class NodeType<A extends Arity = Arity> {
     code: NodeTypeCode;
@@ -64,7 +64,7 @@ class NodeType<A extends Arity = Arity> {
     }
 
     static isNary(nodeType: NodeType): nodeType is UnaryNodeType {
-        return nodeType.arity == "N";
+        return nodeType.arity == "N" || nodeType.arity == "LN";
     }
 
     static assertNary(nodeType: NodeType): asserts nodeType is NaryNodeType {
@@ -72,11 +72,16 @@ class NodeType<A extends Arity = Arity> {
             throw new Error(`${nodeType.code} is not nary`);
         }
     }
+
+    static logicalNary(code: NodeTypeCode, priority: number, operator: string | null = null): LogicalNaryNodeType {
+        return new NodeType(code, "LN", priority, operator) as LogicalNaryNodeType;
+    }
 }
 
 export type UnaryNodeType = NodeType<"1">;
 export type BinaryNodeType = NodeType<"2">;
 export type NaryNodeType = NodeType<"N">;
+export type LogicalNaryNodeType = NodeType<"LN">;
 
 export const commentNodeType = NodeType.unary("Comment", 0);
 export const constNodeType = NodeType.unary("Const", 0);
@@ -99,8 +104,8 @@ export const gtENodeType = NodeType.binary("GtE", 4, ">=");
 export const eqNodeType = NodeType.binary("Eq", 4, "==");
 export const notEqNodeType = NodeType.binary("NotEq", 4, "!=");
 export const notNodeType = NodeType.unary("Not",  10, "not");
-export const andNodeType = NodeType.nary("And",  20, "and") as NaryNodeType;
-export const orNodeType = NodeType.nary("Or",  30, "or") as NaryNodeType;
+export const andNodeType = NodeType.logicalNary("And",  20, "and");
+export const orNodeType = NodeType.logicalNary("Or",  30, "or");
 
 export const NODE_TYPE_BY_CODE: Record<NodeTypeCode, NodeType> = {
     Attr: attrNodeType,
@@ -218,6 +223,10 @@ export class RawNode<T extends NodeType = NodeType> {
         }
     }
 
+    static logicalNary(nodeType: LogicalNaryNodeType, children: RawNodeOrPrimitive[]): RawLogicalNaryNode {
+        return new RawNode<LogicalNaryNodeType>(nodeType, children) as RawLogicalNaryNode;
+    }
+
     hasPriorityOver(child: RawNodeOrPrimitive): boolean {
         if (isJSONPrimitive(child)) {
             return false;
@@ -227,9 +236,10 @@ export class RawNode<T extends NodeType = NodeType> {
     }
 
     static isValue(node: RawNodeOrPrimitive): boolean {
+        const types: NodeType[] = [nameNodeType, attrNodeType, constNodeType, commentNodeType, listNodeType];
         return (
             isJSONPrimitive(node)
-            || [nameNodeType, attrNodeType, constNodeType, commentNodeType, listNodeType].includes(node.nodeType)
+            || types.includes(node.nodeType)
         );
     }
 }
@@ -244,17 +254,18 @@ export type RawBinaryNode = RawNode<BinaryNodeType> & {
 }
 
 export type RawNaryNode = RawNode<NaryNodeType>;
+export type RawLogicalNaryNode = RawNode<LogicalNaryNodeType>;
 
-export type AnyRawNode = RawUnaryNode | RawBinaryNode | RawNaryNode;
+export type AnyRawNode = RawUnaryNode | RawBinaryNode | RawNaryNode | RawLogicalNaryNode;
 export type RawNodeOrPrimitive = AnyRawNode | JSONPrimitive;
 
 
 /** GAR Node */
-export class NaryNode {
-    nodeType: NaryNodeType;
-    children: Array<NaryNodeOrAtomicCondition>;
+export class LogicalNaryNode {
+    nodeType: LogicalNaryNodeType;
+    children: Array<LogicalNaryNodeOrAtomicCondition>;
 
-    constructor(nodeType: NaryNodeType, children: Array<NaryNodeOrAtomicCondition>) {
+    constructor(nodeType: LogicalNaryNodeType, children: Array<LogicalNaryNodeOrAtomicCondition>) {
         this.nodeType = nodeType;
         this.children = children;
     }
@@ -267,9 +278,7 @@ export interface AtomicCondition {
     node: RawNodeOrPrimitive; // the underlying node
 }
 
-export type NaryNodeOrAtomicCondition = NaryNode | AtomicCondition;
-
-export function isAtomicCondition(node: NaryNodeOrAtomicCondition | FinalNodeOrAtomicCondition): node is AtomicCondition {
+export function isAtomicCondition(node: LogicalNaryNodeOrAtomicCondition | FinalNodeOrAtomicCondition): node is AtomicCondition {
     return "value" in node;
 } // https://github.com/gristlabs/grist-core/blob/main/sandbox/grist/predicate_formula.py#L18
 
@@ -281,18 +290,7 @@ export function atomicConditionsToExpression(atomicConditions: AtomicCondition[]
     }
 }
 
-
-export function asFinal(node: NaryNode | FinalNode | AtomicCondition): FinalNodeOrAtomicCondition {
-    if (isAtomicCondition(node) || node instanceof FinalNode) {
-        return node;
-    } else if (node.nodeType === andNodeType && node.children.every((c) => isAtomicCondition(c))) {
-        return new FinalNode(node.children);
-    } else {
-        const children = node.children.map(c => isAtomicCondition(c) ? "A": "non A");
-        throw new Error(`Should be final or atomic condition: ${node.nodeType.code} (${children})`);
-    }
-}
-
+export type LogicalNaryNodeOrAtomicCondition = LogicalNaryNode | AtomicCondition;
 
 /** After an expand / reduce + a split of or */
 export class FinalNode {
@@ -303,7 +301,19 @@ export class FinalNode {
     }
 }
 
+
 export type FinalNodeOrAtomicCondition = FinalNode | AtomicCondition;
+
+export function asFinal(node: LogicalNaryNode | FinalNode | AtomicCondition): FinalNodeOrAtomicCondition {
+    if (isAtomicCondition(node) || node instanceof FinalNode) {
+        return node;
+    } else if (node.nodeType === andNodeType && node.children.every((c) => isAtomicCondition(c))) {
+        return new FinalNode(node.children);
+    } else {
+        const children = node.children.map(c => isAtomicCondition(c) ? "A": "non A");
+        throw new Error(`Should be final or atomic condition: ${node.nodeType.code} (${children})`);
+    }
+}
 
 
 export class OneColResource {
@@ -509,14 +519,14 @@ export const FORBIDDEN = "❌";
 /** Represents a Grist rule */
 export class ACLRule {
     resource: Resource;
-    node: NaryNodeOrAtomicCondition;
+    node: LogicalNaryNodeOrAtomicCondition;
     permissions: Set<Permission>;
     memo: string;
     rulePos: number;
     aclFormula: string;
     lintResults: Set<LintResult>;
 
-    constructor(resource: Resource, node: NaryNodeOrAtomicCondition, permissions: Set<Permission>, memo: string, rulePos: number, aclFormula: string, lintResults: Set<LintResult> = new Set()) {
+    constructor(resource: Resource, node: LogicalNaryNodeOrAtomicCondition, permissions: Set<Permission>, memo: string, rulePos: number, aclFormula: string, lintResults: Set<LintResult> = new Set()) {
         this.resource = resource;
         this.node = node;
         this.permissions = permissions;

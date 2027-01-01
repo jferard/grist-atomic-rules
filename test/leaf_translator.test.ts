@@ -1,6 +1,6 @@
 import {Extractor, NodeTranslator, RawNodeFactory} from "../src/grist-atomic-rules";
 import {expect} from "earl";
-import {andNodeType, AtomicCondition, NaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
+import {andNodeType, AtomicCondition, LogicalNaryNode, orNodeType, rawAttr, rawConst, rawName, RawNode} from "../src/garules-common";
 import {PERMISSIONS} from "./fixture/permissions_constants";
 
 describe("NodeTranslator", () => {
@@ -120,7 +120,7 @@ describe("NodeTranslator", () => {
         const notAnd = RawNode.ofCode("Not", [
             RawNode.ofCode("And", [aNode, bNode])
         ]);
-        expect(translator.replaceAtomicConditions(notAnd)).toEqual(new NaryNode(orNodeType, [
+        expect(translator.replaceAtomicConditions(notAnd)).toEqual(new LogicalNaryNode(orNodeType, [
             {value: "not a", objDeps: new Set(),
                 node: RawNode.ofCode("Not", [aNode])},
             {value: "not b", objDeps: new Set(),
@@ -136,7 +136,7 @@ describe("NodeTranslator", () => {
         const notOr = RawNode.ofCode("Not", [
             RawNode.ofCode("Or", [aNode, bNode])
         ]);
-        expect(translator.replaceAtomicConditions(notOr)).toEqual(new NaryNode(andNodeType, [
+        expect(translator.replaceAtomicConditions(notOr)).toEqual(new LogicalNaryNode(andNodeType, [
             {value: "not a", objDeps: new Set(),
                 node: RawNode.ofCode("Not", [aNode])},
             {value: "not b", objDeps: new Set(),
@@ -151,7 +151,7 @@ describe("NodeTranslator", () => {
             RawNode.ofCode("List", [rawConst(1), rawConst(2)])
         ]);
 
-        expect(translator.replaceAtomicConditions(inList)).toEqual(new NaryNode(orNodeType, [
+        expect(translator.replaceAtomicConditions(inList)).toEqual(new LogicalNaryNode(orNodeType, [
             {value: "x == 1", objDeps: new Set(),
                 node: RawNode.ofCode("Eq", [xNode, rawConst(1)])},
             {value: "x == 2", objDeps: new Set(),
@@ -166,7 +166,7 @@ describe("NodeTranslator", () => {
             RawNode.ofCode("List", [rawConst(1), rawConst(2)])
         ]);
 
-        expect(translator.replaceAtomicConditions(inList)).toEqual(new NaryNode(andNodeType, [
+        expect(translator.replaceAtomicConditions(inList)).toEqual(new LogicalNaryNode(andNodeType, [
             {value: "x != 1", objDeps: new Set(),
                 node: RawNode.ofCode("NotEq", [xNode, rawConst(1)])},
             {value: "x != 2", objDeps: new Set(),
@@ -181,7 +181,7 @@ describe("NodeTranslator", () => {
         const notOr = RawNode.ofCode("Not", [
             RawNode.ofCode("Or", [aNode, bNode])
         ]);
-        expect(translator.replaceAtomicConditions(notOr)).toEqual(new NaryNode(andNodeType, [
+        expect(translator.replaceAtomicConditions(notOr)).toEqual(new LogicalNaryNode(andNodeType, [
             { value: "not a", objDeps: new Set(),
                 node: RawNode.ofCode("Not", [aNode])},
             { value: "not b", objDeps: new Set(),
@@ -343,7 +343,7 @@ describe("NodeTranslator: Not + In / NotIn", () => {
             RawNode.ofCode("In", [rawAttr("rec", "Status"), RawNode.ofCode("List", [rawConst("Draft"), rawConst("Archived")])]),
         ]);
 
-        const result = translator.replaceAtomicConditions(node) as NaryNode;
+        const result = translator.replaceAtomicConditions(node) as LogicalNaryNode;
         expect(result.nodeType).toEqual(andNodeType);
         expect(result.children.map(c => (c as AtomicCondition).value)).toEqual([
             'rec.Status != "Draft"',
@@ -376,7 +376,7 @@ describe("NodeTranslator: Not + In / NotIn", () => {
             RawNode.ofCode("NotIn", [rawAttr("rec", "Status"), RawNode.ofCode("List", [rawConst("Active"), rawConst("Pending")])]),
         ]);
 
-        const result = translator.replaceAtomicConditions(node) as NaryNode;
+        const result = translator.replaceAtomicConditions(node) as LogicalNaryNode;
         expect(result.nodeType).toEqual(orNodeType);
         expect(result.children.map(c => (c as AtomicCondition).value)).toEqual([
             'rec.Status == "Active"',

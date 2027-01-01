@@ -20,6 +20,8 @@ import {
     ALLOWED,
     andNodeType,
     asFinal,
+    AtomicCondition,
+    atomicConditionsToExpression,
     AtomicRule,
     attrNodeType,
     BinaryNodeType,
@@ -29,34 +31,38 @@ import {
     eqNodeType,
     FinalNode,
     FinalNodeOrAtomicCondition,
-    FORBIDDEN, getOrDefault,
+    FORBIDDEN,
+    getOrDefault,
     gtENodeType,
     gtNodeType,
     inNodeType,
+    isAtomicCondition,
     isCrudLitteral,
     isJSONPrimitive,
-    isAtomicCondition,
     isNodeTypeCode,
     JSONPrimitive,
     JSONType,
-    AtomicCondition,
-    atomicConditionsToExpression,
     listNodeType,
+    LogicalNaryNode,
+    LogicalNaryNodeOrAtomicCondition,
+    LogicalNaryNodeType,
     ltENodeType,
     ltNodeType,
     nameNodeType,
-    NaryNode,
-    NaryNodeOrAtomicCondition,
-    NaryNodeType,
+    NODE_TYPE_BY_CODE,
     notEqNodeType,
     notInNodeType,
     notNodeType,
     OneColResource,
     orNodeType,
-    Permission, rawAttr, rawName,
+    Permission,
+    rawAttr,
+    RawBinaryNode,
+    rawName,
     RawNode,
     RawNodeOrPrimitive,
-    Resource, UnaryNode, UnaryNodeType, RawBinaryNode, RawUnaryNode, NODE_TYPE_BY_CODE
+    RawUnaryNode,
+    Resource
 } from "./garules-common";
 import {ColType, createRulesLinter, UserAttrs} from "./garules-lint";
 
@@ -160,6 +166,10 @@ export class RawNodeFactory {
     /**
      * Converts a JSON value into RawNodeOrPrimitive
      * Recursive.
+     *
+     * - check node code
+     * - check number of children
+     * - return typed nodes but don't check types
      */
     toRawNode(jsonValue: JSONType): RawNodeOrPrimitive {
         if (isJSONPrimitive(jsonValue)) {
@@ -181,293 +191,16 @@ export class RawNodeFactory {
     }
 }
 
-export class NodeCleaner {
-    /**
-     * Cleans a node. Applies "expand" then "reduce".
-     */
-    cleanNode(node: NaryNodeOrAtomicCondition): NaryNodeOrAtomicCondition {
-        const expanded = this.expand(node);
-        return this.reduce(expanded);
-    }
-
-    /** Expands Or / And */
-    expand(node: NaryNodeOrAtomicCondition): NaryNodeOrAtomicCondition {
-        if (isAtomicCondition(node)) {
-            return node;
-        }
-
-        const nodeType = node.nodeType;
-
-        if (nodeType === orNodeType) {
-            const expandedChildren = node.children.map(c => this.expand(c));
-            return new NaryNode(orNodeType, expandedChildren);
-        }
-        if (nodeType === andNodeType) {
-            const expandedChildren = node.children.map(c => this.expand(c));
-            let tracks: NaryNode[] = [new NaryNode(andNodeType, [])];
-            for (const child of expandedChildren) {
-                if (isAtomicCondition(child)) {
-                    tracks.forEach(t => (t.children).push(child));
-                } else if (child.nodeType === orNodeType) {
-                    // multiplication of paths
-                    const newTracks: NaryNode[] = [];
-                    for (const track of tracks) {
-                        for (const grand of child.children) {
-                            newTracks.push(
-                                new NaryNode(track.nodeType, [...track.children, grand])
-                            );
-                        }
-                    }
-                    tracks = newTracks;
-                } else { // And or any node
-                    tracks.forEach(t => t.children.push(child));
-                }
-            }
-            if (tracks.length === 1) { // we didn't find any and + or
-                return node
-            } else {
-                return new NaryNode(orNodeType, tracks);
-            }
-        }
-
-        // any other node => return the node
-        return node;
-    }
-
-    /** Reduces same types */
-    reduce(node: NaryNodeOrAtomicCondition): NaryNodeOrAtomicCondition {
-        if (isAtomicCondition(node)) {
-            return node;
-        }
-
-        const nodeType = node.nodeType;
-
-        if (nodeType === orNodeType) {
-            const reducedChildren = node.children.map(c => this.reduce(c));
-            const newChildren: Array<NaryNodeOrAtomicCondition> = [];
-            for (const child of reducedChildren) {
-                if (isAtomicCondition(child)) {
-                    newChildren.push(child);
-                } else if (child.nodeType === orNodeType) {
-                    newChildren.push(...child.children);
-                } else {
-                    newChildren.push(child);
-                }
-            }
-            return new NaryNode(orNodeType, newChildren);
-        }
-
-        if (nodeType === andNodeType) {
-            const reducedChildren = node.children.map(c => this.reduce(c));
-            const newChildren: Array<NaryNodeOrAtomicCondition> = [];
-            for (const child of reducedChildren) {
-                if (isAtomicCondition(child)) {
-                    newChildren.push(child);
-                } else if (child.nodeType === andNodeType) {
-                    newChildren.push(...child.children);
-                } else {
-                    newChildren.push(child);
-                }
-            }
-            return new NaryNode(andNodeType, newChildren);
-        }
-
-        return node;
-    }
-}
-
-export class RawACLRuleProcessor {
-    private resourceById: Map<number, Resource>;
-    private translator: NodeTranslator;
-    private factory: RawNodeFactory;
-    private cleaner: NodeCleaner;
-
-    static create(resourceById: Map<number, Resource>): RawACLRuleProcessor {
-        return new RawACLRuleProcessor(
-            resourceById, new NodeTranslator(), new RawNodeFactory(), new NodeCleaner());
-    }
-
-    private constructor(resourceById: Map<number, Resource>, translator: NodeTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
-        this.resourceById = resourceById;
-        this.translator = translator;
-        this.factory = factory;
-        this.cleaner = cleaner;
-    }
-
-    processRawRules(rawRules: RawACLRule[]): ACLRule[] {
-        /**
-         * Transforms a RawACLRule list into an ACLRule
-         * Adds default rules.
-         * */
-        const allRules: ACLRule[] = [];
-        for (const rawRule of rawRules) {
-            const rule = this.processRawRule(rawRule);
-            if (rule !== null) {
-                allRules.push(rule);
-            }
-        }
-        allRules.push(...DEFAULT_ACL_RULES);
-        return allRules;
-    }
-
-    /** Processes a raw rule into an array of atomic rules */
-    processRawRule(rawRule: RawACLRule): ACLRule | null {
-        const resource = this.resourceById.get(rawRule.resource);
-        if (!resource) {
-            throw new Error(`Resource ${rawRule.resource} not found`);
-        }
-
-        const tableId = resource.tableId;
-        if (tableId === "*SPECIAL") { // ignore seed rules
-            return null;
-        }
-        let finalNode = this.#extractNode(rawRule);
-        const permissions = parseACLPermissionsText(rawRule.permissionsText);
-        return new ACLRule(resource, finalNode, permissions, rawRule.memo, rawRule.rulePos, rawRule.aclFormula);
-    }
-
-    #extractNode(rawRule: RawACLRule): NaryNodeOrAtomicCondition {
-        const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
-        const node = this.translator.replaceAtomicConditions(rawNode);
-        return this.cleaner.cleanNode(node);
-    }
-}
-
-export class RulesAtomizer {
-    atomizeRules(rules: ACLRule[]) {
-        const atomicRules = rules.flatMap(rule => this.atomizeRule(rule));
-        return atomicRules.sort(AtomicRule.compare);
-    }
-
-    atomizeRule(aclRule: ACLRule): AtomicRule[] {
-        const node = aclRule.node;
-        if (node instanceof NaryNode && node.nodeType === orNodeType) {
-            // each node Or is split into several rules
-            const result: AtomicRule[] = [];
-            for (const child of node.children) {
-                result.push(...this.#secureToAtomic(aclRule, child));
-            }
-            return result;
-        } else {
-            return this.#secureToAtomic(aclRule, node);
-        }
-    }
-
-    #secureToAtomic(aclRule: ACLRule, node: NaryNodeOrAtomicCondition): AtomicRule[] {
-        const finalNode = asFinal(node);
-        return this.#toAtomic(aclRule, finalNode);
-    }
-
-    #toAtomic(aclRule: ACLRule, node: FinalNodeOrAtomicCondition): AtomicRule[] {
-        const helper = new NodeHelper();
-        let {users, recs} = helper.findUsersAndRecs(node);
-
-        const result: AtomicRule[] = [];
-        for (const colId of aclRule.resource.colIds) {
-            const resource = new OneColResource(aclRule.resource.tableId, colId);
-            for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
-                const atomicRule = new AtomicRule(
-                    users, permission, resource, recs, aclRule, new Set(aclRule.lintResults));
-                result.push(atomicRule);
-            }
-        }
-        return result;
-    }
-}
-
-export class Extractor {
-    extractConsts(node: RawNodeOrPrimitive): Set<JSONPrimitive> {
-        const ret = new Set<JSONPrimitive>();
-        const stack: RawNodeOrPrimitive[] = [node];
-        while (stack.length > 0) {
-            const cur = stack.pop()!;
-
-            if (isJSONPrimitive(cur)) {
-                continue;
-            }
-
-            const nodeType = cur.nodeType;
-            if (nodeType === constNodeType) {
-                ret.add(cur.children[0] as JSONPrimitive);
-            } else {
-                stack.push(...cur.children);
-            }
-        }
-        return ret;
-    }
-
-    extractNames(node: RawNodeOrPrimitive): Set<string> {
-        const ret = new Set<string>();
-        const stack: RawNodeOrPrimitive[] = [node];
-        while (stack.length > 0) {
-            const cur = stack.pop()!;
-
-            if (isJSONPrimitive(cur)) {
-                continue;
-            }
-
-            const nodeType = cur.nodeType;
-            if (nodeType === nameNodeType) {
-                ret.add(cur.children[0] as string);
-            } else {
-                stack.push(...cur.children);
-            }
-        }
-        return ret;
-    }
-
-    extractUserAttrs(node: RawNodeOrPrimitive): Array<Array<string>> {
-        const attrNodes = new Set<RawNode>();
-        const stack: RawNodeOrPrimitive[] = [node];
-        while (stack.length > 0) {
-            const cur = stack.pop()!;
-
-            if (isJSONPrimitive(cur)) {
-                continue;
-            }
-
-            const nodeType = cur.nodeType;
-            if (nodeType === attrNodeType) {
-                attrNodes.add(cur as RawNode);
-            } else {
-                stack.push(...cur.children);
-            }
-        }
-
-        const ret = [];
-        for (const attrNode of attrNodes) {
-            const nameAndAttrs = this.gatherAttrs(attrNode);
-            if (nameAndAttrs.length === 0) {
-                continue;
-            }
-            const [name, ...attrs] = nameAndAttrs;
-            if (name === "user" && attrs.length > 0) {
-                ret.push(attrs);
-            }
-        }
-        return ret;
-    }
-
-    gatherAttrs(attrNode: RawNode): string[] {
-        const attrs = [];
-        let cur = attrNode;
-        while (cur.nodeType === attrNodeType) {
-            let [target, attr] = cur.children;
-            attrs.unshift(attr as string);
-            cur = target as RawNode;
-        }
-        if (cur.nodeType === nameNodeType) {
-            const name = cur.children[0] as string;
-            return [name, ...attrs];
-        } else {
-            console.warn(`Attr of ${cur}`);
-            return []
-        }
-    }
-}
-
 export class NodeTranslator {
-    replaceAtomicConditions(node: RawNodeOrPrimitive): NaryNodeOrAtomicCondition {
+    /**
+     * Converts a RawNodeOrPrimitive into LogicalNaryNodeOrAtomicCondition
+     * Recursive.
+     *
+     * - optimize expressions
+     * - replace
+     *
+     */
+    replaceAtomicConditions(node: RawNodeOrPrimitive): LogicalNaryNodeOrAtomicCondition {
         if (isJSONPrimitive(node)) {
             // JSON primitive (null, bool, number, string)
             return this.primitiveToAtomicCondition(node);
@@ -477,8 +210,8 @@ export class NodeTranslator {
         switch (node.nodeType) {
             case orNodeType:
             case andNodeType:
-                return new NaryNode(
-                    nodeType as NaryNodeType,
+                return new LogicalNaryNode(
+                    nodeType as LogicalNaryNodeType,
                     node.children.map(c => this.replaceAtomicConditions(c))
                 );
 
@@ -507,7 +240,7 @@ export class NodeTranslator {
         }
     }
 
-    #translateNot(node: RawUnaryNode): NaryNodeOrAtomicCondition {
+    #translateNot(node: RawUnaryNode): LogicalNaryNodeOrAtomicCondition {
         // De Morgan Law, not <...
         const child = node.children[0];
         if (isJSONPrimitive(child)) {
@@ -520,11 +253,11 @@ export class NodeTranslator {
                 return this.replaceAtomicConditions(child.children[0]);
             case andNodeType:
                 // De Morgan law : not (a and b) = not a or not b
-                const rawOrNode = RawNode.nary(orNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
+                const rawOrNode = RawNode.logicalNary(orNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
                 return this.replaceAtomicConditions(rawOrNode);
             case orNodeType:
                 // De Morgan law : not (a or b) = not a and not b
-                const rawAndNode = RawNode.nary(andNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
+                const rawAndNode = RawNode.logicalNary(andNodeType, child.children.map(gr => RawNode.unary(notNodeType, [gr])));
                 return this.replaceAtomicConditions(rawAndNode);
             case inNodeType:
                 // not a in (b, c) : a not in (b, c)
@@ -555,7 +288,7 @@ export class NodeTranslator {
         }
     }
 
-    #expandInNotIn(node: RawBinaryNode, rootNodeType: NaryNodeType, cmpNodeType: BinaryNodeType): NaryNodeOrAtomicCondition {
+    #expandInNotIn(node: RawBinaryNode, rootNodeType: LogicalNaryNodeType, cmpNodeType: BinaryNodeType): LogicalNaryNodeOrAtomicCondition {
         const [value, container] = node.children;
         if (isJSONPrimitive(container)) {
             return this.translateBinaryOp(node);
@@ -670,6 +403,291 @@ export class NodeTranslator {
 
     private primitiveToAtomicCondition(node: JSONPrimitive): AtomicCondition {
         return {value: String(node), objDeps: new Set(), node: node};
+    }
+}
+
+export class RawACLRuleProcessor {
+    private resourceById: Map<number, Resource>;
+    private translator: NodeTranslator;
+    private factory: RawNodeFactory;
+    private cleaner: NodeCleaner;
+
+    static create(resourceById: Map<number, Resource>): RawACLRuleProcessor {
+        return new RawACLRuleProcessor(
+            resourceById, new NodeTranslator(), new RawNodeFactory(), new NodeCleaner());
+    }
+
+    private constructor(resourceById: Map<number, Resource>, translator: NodeTranslator, factory: RawNodeFactory, cleaner: NodeCleaner) {
+        this.resourceById = resourceById;
+        this.translator = translator;
+        this.factory = factory;
+        this.cleaner = cleaner;
+    }
+
+    processRawRules(rawRules: RawACLRule[]): ACLRule[] {
+        /**
+         * Transforms a RawACLRule list into an ACLRule
+         * Adds default rules.
+         * */
+        const allRules: ACLRule[] = [];
+        for (const rawRule of rawRules) {
+            const rule = this.processRawRule(rawRule);
+            if (rule !== null) {
+                allRules.push(rule);
+            }
+        }
+        allRules.push(...DEFAULT_ACL_RULES);
+        return allRules;
+    }
+
+    /** Processes a raw rule into an array of atomic rules */
+    processRawRule(rawRule: RawACLRule): ACLRule | null {
+        const resource = this.resourceById.get(rawRule.resource);
+        if (!resource) {
+            throw new Error(`Resource ${rawRule.resource} not found`);
+        }
+
+        const tableId = resource.tableId;
+        if (tableId === "*SPECIAL") { // ignore seed rules
+            return null;
+        }
+        let finalNode = this.#extractNode(rawRule);
+        const permissions = parseACLPermissionsText(rawRule.permissionsText);
+        return new ACLRule(resource, finalNode, permissions, rawRule.memo, rawRule.rulePos, rawRule.aclFormula);
+    }
+
+    #extractNode(rawRule: RawACLRule): LogicalNaryNodeOrAtomicCondition {
+        const rawNode = this.factory.toRawNode(rawRule.aclFormulaParsed);
+        const node = this.translator.replaceAtomicConditions(rawNode);
+        return this.cleaner.cleanNode(node);
+    }
+}
+
+export class NodeCleaner {
+    /**
+     * Cleans a node. Applies "expand" then "reduce".
+     */
+    cleanNode(node: LogicalNaryNodeOrAtomicCondition): LogicalNaryNodeOrAtomicCondition {
+        const expanded = this.expand(node);
+        return this.reduce(expanded);
+    }
+
+    /** Expands Or / And */
+    expand(node: LogicalNaryNodeOrAtomicCondition): LogicalNaryNodeOrAtomicCondition {
+        if (isAtomicCondition(node)) {
+            return node;
+        }
+
+        const nodeType = node.nodeType;
+
+        if (nodeType === orNodeType) {
+            const expandedChildren = node.children.map(c => this.expand(c));
+            return new LogicalNaryNode(orNodeType, expandedChildren);
+        }
+        if (nodeType === andNodeType) {
+            const expandedChildren = node.children.map(c => this.expand(c));
+            let tracks: LogicalNaryNode[] = [new LogicalNaryNode(andNodeType, [])];
+            for (const child of expandedChildren) {
+                if (isAtomicCondition(child)) {
+                    tracks.forEach(t => (t.children).push(child));
+                } else if (child.nodeType === orNodeType) {
+                    // multiplication of paths
+                    const newTracks: LogicalNaryNode[] = [];
+                    for (const track of tracks) {
+                        for (const grand of child.children) {
+                            newTracks.push(
+                                new LogicalNaryNode(track.nodeType, [...track.children, grand])
+                            );
+                        }
+                    }
+                    tracks = newTracks;
+                } else { // And or any node
+                    tracks.forEach(t => t.children.push(child));
+                }
+            }
+            if (tracks.length === 1) { // we didn't find any and + or
+                return node
+            } else {
+                return new LogicalNaryNode(orNodeType, tracks);
+            }
+        }
+
+        // any other node => return the node
+        return node;
+    }
+
+    /** Reduces same types */
+    reduce(node: LogicalNaryNodeOrAtomicCondition): LogicalNaryNodeOrAtomicCondition {
+        if (isAtomicCondition(node)) {
+            return node;
+        }
+
+        const nodeType = node.nodeType;
+
+        if (nodeType === orNodeType) {
+            const reducedChildren = node.children.map(c => this.reduce(c));
+            const newChildren: Array<LogicalNaryNodeOrAtomicCondition> = [];
+            for (const child of reducedChildren) {
+                if (isAtomicCondition(child)) {
+                    newChildren.push(child);
+                } else if (child.nodeType === orNodeType) {
+                    newChildren.push(...child.children);
+                } else {
+                    newChildren.push(child);
+                }
+            }
+            return new LogicalNaryNode(orNodeType, newChildren);
+        }
+
+        if (nodeType === andNodeType) {
+            const reducedChildren = node.children.map(c => this.reduce(c));
+            const newChildren: Array<LogicalNaryNodeOrAtomicCondition> = [];
+            for (const child of reducedChildren) {
+                if (isAtomicCondition(child)) {
+                    newChildren.push(child);
+                } else if (child.nodeType === andNodeType) {
+                    newChildren.push(...child.children);
+                } else {
+                    newChildren.push(child);
+                }
+            }
+            return new LogicalNaryNode(andNodeType, newChildren);
+        }
+
+        return node;
+    }
+}
+
+export class RulesAtomizer {
+    atomizeRules(rules: ACLRule[]) {
+        const atomicRules = rules.flatMap(rule => this.atomizeRule(rule));
+        return atomicRules.sort(AtomicRule.compare);
+    }
+
+    atomizeRule(aclRule: ACLRule): AtomicRule[] {
+        const node = aclRule.node;
+        if (node instanceof LogicalNaryNode && node.nodeType === orNodeType) {
+            // each node Or is split into several rules
+            const result: AtomicRule[] = [];
+            for (const child of node.children) {
+                result.push(...this.#secureToAtomic(aclRule, child));
+            }
+            return result;
+        } else {
+            return this.#secureToAtomic(aclRule, node);
+        }
+    }
+
+    #secureToAtomic(aclRule: ACLRule, node: LogicalNaryNodeOrAtomicCondition): AtomicRule[] {
+        const finalNode = asFinal(node);
+        return this.#toAtomic(aclRule, finalNode);
+    }
+
+    #toAtomic(aclRule: ACLRule, node: FinalNodeOrAtomicCondition): AtomicRule[] {
+        const helper = new NodeHelper();
+        let {users, recs} = helper.findUsersAndRecs(node);
+
+        const result: AtomicRule[] = [];
+        for (const colId of aclRule.resource.colIds) {
+            const resource = new OneColResource(aclRule.resource.tableId, colId);
+            for (const permission of [...aclRule.permissions].sort(Permission.cmp)) {
+                const atomicRule = new AtomicRule(
+                    users, permission, resource, recs, aclRule, new Set(aclRule.lintResults));
+                result.push(atomicRule);
+            }
+        }
+        return result;
+    }
+}
+
+export class Extractor {
+    extractConsts(node: RawNodeOrPrimitive): Set<JSONPrimitive> {
+        const ret = new Set<JSONPrimitive>();
+        const stack: RawNodeOrPrimitive[] = [node];
+        while (stack.length > 0) {
+            const cur = stack.pop()!;
+
+            if (isJSONPrimitive(cur)) {
+                continue;
+            }
+
+            const nodeType = cur.nodeType;
+            if (nodeType === constNodeType) {
+                ret.add(cur.children[0] as JSONPrimitive);
+            } else {
+                stack.push(...cur.children);
+            }
+        }
+        return ret;
+    }
+
+    extractNames(node: RawNodeOrPrimitive): Set<string> {
+        const ret = new Set<string>();
+        const stack: RawNodeOrPrimitive[] = [node];
+        while (stack.length > 0) {
+            const cur = stack.pop()!;
+
+            if (isJSONPrimitive(cur)) {
+                continue;
+            }
+
+            const nodeType = cur.nodeType;
+            if (nodeType === nameNodeType) {
+                ret.add(cur.children[0] as string);
+            } else {
+                stack.push(...cur.children);
+            }
+        }
+        return ret;
+    }
+
+    extractUserAttrs(node: RawNodeOrPrimitive): Array<Array<string>> {
+        const attrNodes = new Set<RawNode>();
+        const stack: RawNodeOrPrimitive[] = [node];
+        while (stack.length > 0) {
+            const cur = stack.pop()!;
+
+            if (isJSONPrimitive(cur)) {
+                continue;
+            }
+
+            const nodeType = cur.nodeType;
+            if (nodeType === attrNodeType) {
+                attrNodes.add(cur as RawNode);
+            } else {
+                stack.push(...cur.children);
+            }
+        }
+
+        const ret = [];
+        for (const attrNode of attrNodes) {
+            const nameAndAttrs = this.gatherAttrs(attrNode);
+            if (nameAndAttrs.length === 0) {
+                continue;
+            }
+            const [name, ...attrs] = nameAndAttrs;
+            if (name === "user" && attrs.length > 0) {
+                ret.push(attrs);
+            }
+        }
+        return ret;
+    }
+
+    gatherAttrs(attrNode: RawNode): string[] {
+        const attrs = [];
+        let cur = attrNode;
+        while (cur.nodeType === attrNodeType) {
+            let [target, attr] = cur.children;
+            attrs.unshift(attr as string);
+            cur = target as RawNode;
+        }
+        if (cur.nodeType === nameNodeType) {
+            const name = cur.children[0] as string;
+            return [name, ...attrs];
+        } else {
+            console.warn(`Attr of ${cur}`);
+            return []
+        }
     }
 }
 

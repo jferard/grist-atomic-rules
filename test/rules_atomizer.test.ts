@@ -7,7 +7,7 @@ import {
     AtomicRule,
     isAtomicCondition,
     AtomicCondition,
-    NaryNode,
+    LogicalNaryNode,
     OneColResource,
     orNodeType,
     Permission, rawAttr, rawConst,
@@ -17,7 +17,7 @@ import {
 
 describe("RulesAtomizer", () => {
     it("Atomizes a rule", () => {
-        const node1 = new NaryNode(andNodeType, [
+        const node1 = new LogicalNaryNode(andNodeType, [
             {
                 value: "user.Email == rec.Email",
                 objDeps: new Set(["user", "rec"]),
@@ -60,7 +60,7 @@ describe("RulesAtomizer", () => {
             ])
         };
 
-        const node = new NaryNode(orNodeType, [node1, cond1, cond2]);
+        const node = new LogicalNaryNode(orNodeType, [node1, cond1, cond2]);
 
         const rule = new ACLRule(new Resource("table", ["col1", "col2"]), node, new Set([Permission.of("C", true), Permission.of("D", false)]), "memo", 1, "user.Email == rec.Email and rec.N < 10 and rec.N >= 0 or user.Team.Service == rec.Service or user.Team.Role == \"ok\"");
 
